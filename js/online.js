@@ -5,8 +5,9 @@
 import { h, icon } from './ui.js';
 import { state, setSettings } from './store.js';
 import { P, toggle } from './player.js';
-import { parseOnline } from './import-playlist.js';
+import { parseOnline } from './online-link.js';
 import { fromFile } from './install.js';
+import { volumeRow } from './volume.js';
 
 const MAX = 30; // links that are remembered
 
@@ -54,6 +55,80 @@ function remember(it) {
 
 const siteName = (it) => (it.site === 'youtube' ? 'YouTube' : 'Spotify');
 
+// ---------- keep the screen on ----------
+// A phone turns the screen off after a short time (often 30 seconds), and then the sound of a web page can stop.
+// While a link plays, the screen is asked to stay on. Where the phone does not allow it, nothing breaks.
+
+let lock = null;
+let wantAwake = false;
+
+/** Resolves true when the screen is now kept on. */
+async function holdScreen() {
+  wantAwake = true;
+  if (lock) return true;
+  if (!navigator.wakeLock?.request || document.visibilityState !== 'visible') return false;
+  try {
+    const l = await navigator.wakeLock.request('screen');
+    if (!wantAwake) {
+      l.release().catch(() => {});
+      return false;
+    }
+    lock = l;
+    l.addEventListener('release', () => {
+      if (lock === l) lock = null;
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function letGoOfScreen() {
+  wantAwake = false;
+  const l = lock;
+  lock = null;
+  try {
+    l?.release().catch(() => {});
+  } catch {}
+}
+
+// The phone lets go of the screen by itself when the app is hidden. Ask again when the app is back.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wantAwake && !lock) holdScreen();
+});
+
+// ---------- YouTube's helper (volume buttons) ----------
+// YouTube's own helper script lets this page change the volume of YouTube's player. It is loaded only when a YouTube link plays.
+
+let ytScript = null;
+let ytWaiting = [];
+
+function loadYouTubeApi() {
+  return new Promise((resolve, reject) => {
+    if (window.YT && window.YT.Player) return resolve(window.YT);
+    const timer = setTimeout(() => reject(new Error('slow')), 10000);
+    ytWaiting.push(() => {
+      clearTimeout(timer);
+      resolve(window.YT);
+    });
+    if (ytScript) return;
+    window.onYouTubeIframeAPIReady = () => ytWaiting.splice(0).forEach((f) => f());
+    ytScript = document.createElement('script');
+    ytScript.src = 'https://www.youtube.com/iframe_api';
+    ytScript.async = true;
+    ytScript.onerror = () => {
+      clearTimeout(timer);
+      ytScript?.remove();
+      ytScript = null;
+      ytWaiting = [];
+      reject(new Error('blocked'));
+    };
+    document.head.append(ytScript);
+  });
+}
+
+const PHONE_VOLUME = 'Use the volume buttons on your phone or computer.';
+
 export function viewOnline() {
   const input = h('input', { class: 'field', type: 'text', placeholder: 'Spotify or YouTube link', 'aria-label': 'Online link', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const status = h('p', { class: 'hint', role: 'status' });
@@ -61,14 +136,64 @@ export function viewOnline() {
   const stage = h('div', { class: 'stage' });
   const list = h('div', { class: 'olinks' });
   let current = null;
+  let run = 0; // numbers each start, so a late answer for an older link is ignored
+  let yt = null; // YouTube's player controller, once it is ready
+  let verifyTimer = 0;
 
   const card = (title, text, ...buttons) => h('div', { class: 'stage-card' }, h('h2', { text: title }), h('p', { text }), buttons.length ? h('div', { class: 'stage-actions' }, buttons) : null);
   const openLink = (it, label) => h('a', { class: 'btn small', href: it.open, target: '_blank', rel: 'noopener noreferrer' }, icon('link', 18), label || `Open in ${siteName(it)}`);
 
   function stop() {
+    run++;
+    clearTimeout(verifyTimer);
+    if (yt) {
+      try {
+        yt.destroy();
+      } catch {}
+      yt = null;
+    }
     current = null;
     delete stage.dataset.offline;
     stage.replaceChildren();
+    letGoOfScreen();
+  }
+
+  /** YouTube's player is ready: show the volume buttons. If the phone does not obey them, say so and hide them. */
+  function showVolume(p, slot, mine) {
+    let wanted = null;
+    const level = () => {
+      try {
+        return p.isMuted() ? 0 : p.getVolume() / 100;
+      } catch {
+        return 1;
+      }
+    };
+    const row = volumeRow({
+      label: 'YouTube volume',
+      get: level,
+      set: (v) => {
+        wanted = Math.round(v * 100);
+        try {
+          if (v === 0) p.mute();
+          else {
+            if (p.isMuted()) p.unMute();
+            p.setVolume(wanted);
+          }
+        } catch {}
+        clearTimeout(verifyTimer);
+        verifyTimer = setTimeout(verify, 1200);
+      },
+    });
+    function verify() {
+      if (mine !== run || wanted === null) return;
+      let worked = false;
+      try {
+        worked = wanted === 0 ? p.isMuted() || p.getVolume() === 0 : !p.isMuted() && Math.abs(p.getVolume() - wanted) <= 3;
+      } catch {}
+      if (worked) return;
+      slot.replaceChildren(h('p', { class: 'hint', text: 'This device does not let the app change the volume of YouTube. ' + PHONE_VOLUME }));
+    }
+    slot.replaceChildren(row.el);
   }
 
   function play(text) {
@@ -76,6 +201,7 @@ export function viewOnline() {
     if (!it) return say('That is not a Spotify or YouTube link. Open a song or playlist, copy its link, and paste it here.');
     say('');
     stop();
+    const mine = run;
     input.value = it.open;
     remember(it);
     if (!navigator.onLine) {
@@ -91,24 +217,46 @@ export function viewOnline() {
     }
     if (P.playing) toggle(); // two songs at once would be a mess: pause the one from this device
     current = it;
-    stage.replaceChildren(
-      h('iframe', {
-        class: 'oframe ' + it.site,
-        src: it.embed,
-        title: it.site === 'youtube' ? 'YouTube player' : 'Spotify player',
-        allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write',
-        allowfullscreen: it.site === 'youtube' ? true : null,
-        referrerpolicy: 'strict-origin-when-cross-origin',
-        style: it.height ? `height:${it.height}px` : null,
-      }),
-      h('div', { class: 'stage-actions' }, openLink(it)),
-      h('p', {
-        class: 'hint',
-        text:
-          (it.site === 'spotify' ? 'Spotify plays the full song only if you are logged in to Spotify in this browser. If not, you hear 30 seconds. ' : 'If the video says it cannot be played here, tap Open in YouTube. ') +
-          'Keep this screen open: the sound stops when you leave it.',
-      })
-    );
+    const isYT = it.site === 'youtube';
+    const iframe = h('iframe', {
+      class: 'oframe ' + it.site,
+      src: isYT ? `${it.embed}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : it.embed,
+      title: isYT ? 'YouTube player' : 'Spotify player',
+      allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write',
+      allowfullscreen: isYT ? true : null,
+      referrerpolicy: 'strict-origin-when-cross-origin',
+      style: it.height ? `height:${it.height}px` : null,
+    });
+    // Spotify's player cannot be controlled by any other page, so it has no volume buttons here.
+    // YouTube's can: the buttons appear when YouTube's player is ready.
+    const volume = h('div', { class: 'vol-slot' }, h('p', { class: 'hint', text: isYT ? PHONE_VOLUME : 'Spotify does not let other apps change its volume, so there is no volume button here. ' + PHONE_VOLUME }));
+    const awake = h('p', { class: 'hint awake' });
+    const actions = h('div', { class: 'stage-actions' }, openLink(it));
+    const advice = h('p', {
+      class: 'hint',
+      text: (isYT ? 'If the video says it cannot be played here, tap Open in YouTube. ' : 'Spotify often plays only a 30 second preview here. For the full song, tap Open in Spotify, or log in to Spotify in this browser. ') + 'Keep this screen open: the sound stops when you leave it.',
+    });
+    // YouTube: the volume buttons come right under the player. Spotify: the way to the full song comes first, then the note.
+    stage.replaceChildren(...(isYT ? [iframe, volume, actions, advice, awake] : [iframe, actions, volume, advice, awake]));
+    holdScreen().then((ok) => {
+      if (mine === run) awake.textContent = ok ? 'The screen stays on while this plays.' : 'Your phone may turn the screen off after a while. Then the sound can stop.';
+    });
+    if (isYT) {
+      loadYouTubeApi()
+        .then((YT) => {
+          if (mine !== run) return;
+          const p = new YT.Player(iframe, {
+            events: {
+              onReady: () => {
+                if (mine !== run) return;
+                yt = p;
+                showVolume(p, volume, mine);
+              },
+            },
+          });
+        })
+        .catch(() => {}); // the note about the phone's volume buttons stays
+    }
   }
 
   function renderList() {
@@ -153,6 +301,14 @@ export function viewOnline() {
   if (netHandler) removeEventListener('online', netHandler);
   netHandler = net;
   addEventListener('online', net);
+
+  // Leaving this screen ends the sound, so let go of the screen too.
+  const leave = () => {
+    if (location.hash === '#/online') return;
+    removeEventListener('hashchange', leave);
+    stop();
+  };
+  addEventListener('hashchange', leave);
 
   if (pendingLink) {
     const text = pendingLink;

@@ -35,6 +35,9 @@ const ICONS = {
   chevron: 'M6 9l6 6 6-6',
   back: 'M15 18l-6-6 6-6',
   vol: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
+  mute: 'M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6',
+  minus: 'M5 12h14',
+  share: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
   x: 'M6 6l12 12M18 6 6 18',
   phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
@@ -95,51 +98,41 @@ export function ringSvg() {
   s.setAttribute('aria-hidden', 'true');
   const C = 2 * Math.PI * 21;
   s.innerHTML =
-    `<defs><linearGradient id="ring-g" gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="48" y2="24"><stop offset="0" stop-color="#7BEFFB"/><stop offset="1" stop-color="#FF93F5"/></linearGradient></defs>` +
-    `<circle cx="24" cy="24" r="21" fill="none" stroke="rgba(185,196,255,.25)" stroke-width="3"/>` +
+    // The colors come from the theme (css/app.css: --ring-a, --ring-b, --track), so a theme change repaints the ring at once.
+    `<defs><linearGradient id="ring-g" gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="48" y2="24"><stop offset="0" style="stop-color:var(--ring-a)"/><stop offset="1" style="stop-color:var(--ring-b)"/></linearGradient></defs>` +
+    `<circle cx="24" cy="24" r="21" fill="none" style="stroke:var(--track)" stroke-width="3"/>` +
     `<circle class="ring-fg" cx="24" cy="24" r="21" fill="none" stroke="url(#ring-g)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/>`;
   const fg = s.querySelector('.ring-fg');
   s.setPct = (p) => fg.setAttribute('stroke-dashoffset', (C * (1 - Math.max(0, Math.min(1, p)))).toFixed(2));
   return s;
 }
 
-let zid = 0;
-/** The zigzag from the logo, used as a progress meter. Call .setPct(0-100) to fill it. */
-export function zig(pct = 0) {
-  const id = 'z' + ++zid;
-  const s = document.createElementNS(NS, 'svg');
-  s.setAttribute('class', 'zig');
-  s.setAttribute('viewBox', '0 0 300 16');
-  s.setAttribute('preserveAspectRatio', 'none');
-  s.setAttribute('aria-hidden', 'true');
-  const pts = Array.from({ length: 31 }, (_, i) => `${i * 10},${i % 2 ? 3 : 13}`).join(' ');
-  s.innerHTML =
-    `<defs><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="300"><stop offset="0" stop-color="#7BEFFB"/><stop offset="1" stop-color="#FF93F5"/></linearGradient>` +
-    `<clipPath id="${id}c"><rect class="zig-clip" x="0" y="0" width="${(pct * 3).toFixed(1)}" height="16"/></clipPath></defs>` +
-    `<polyline points="${pts}" fill="none" stroke="rgba(185,196,255,.28)" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
-    `<polyline points="${pts}" fill="none" stroke="url(#${id}g)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#${id}c)" vector-effect="non-scaling-stroke"/>`;
-  s.setPct = (p) => s.querySelector('.zig-clip').setAttribute('width', (Math.max(0, Math.min(100, p)) * 3).toFixed(1));
-  return s;
-}
-
 // ---------- cover art ----------
 
-const GRADS = [
-  ['#7BEFFB', '#FF93F5'],
-  ['#FF93F5', '#B9B4FF'],
-  ['#7BEFFB', '#B9B4FF'],
-  ['#B9B4FF', '#FF93F5'],
-  ['#6FE3F0', '#F68FEA'],
-];
-const PLACEHOLDERS = GRADS.map(([a, b]) => {
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs>` +
-    `<linearGradient id='g' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>` +
-    `<linearGradient id='b' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#2c366f'/><stop offset='1' stop-color='#171a44'/></linearGradient></defs>` +
-    `<rect width='100' height='100' fill='url(#b)'/>` +
-    `<path d='M14 62h12l10-26 12 30 12-30 10 26h16' fill='none' stroke='url(#g)' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-});
+// A song with no picture of its own gets a placeholder: the zigzag from the logo on a dark tile. A picture cannot read
+// the CSS colors of the page, so the placeholders are drawn here from the theme's cover colors (--cov-a, --cov-b, --cov-c,
+// --cov-bg-a, --cov-bg-b) and kept in CSS variables (--ph0 ... --ph4). When the theme changes they are drawn again,
+// and every cover on the screen changes with them.
+const PH_COUNT = 5;
+export function buildPlaceholders() {
+  const root = document.documentElement;
+  const css = getComputedStyle(root);
+  const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const a = v('--cov-a', '#7BEFFB');
+  const b = v('--cov-b', '#FF93F5');
+  const c = v('--cov-c', '#B9B4FF');
+  const tile1 = v('--cov-bg-a', '#2c366f');
+  const tile2 = v('--cov-bg-b', '#171a44');
+  [[a, b], [b, c], [a, c], [c, b], [c, a]].forEach(([x, y], i) => {
+    const svg =
+      `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs>` +
+      `<linearGradient id='g' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='${x}'/><stop offset='1' stop-color='${y}'/></linearGradient>` +
+      `<linearGradient id='b' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${tile1}'/><stop offset='1' stop-color='${tile2}'/></linearGradient></defs>` +
+      `<rect width='100' height='100' fill='url(#b)'/>` +
+      `<path d='M14 62h12l10-26 12 30 12-30 10 26h16' fill='none' stroke='url(#g)' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/></svg>`;
+    root.style.setProperty('--ph' + i, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+  });
+}
 
 const coverUrls = new Map();
 function dataUrlToBlobUrl(key, data) {
@@ -165,7 +158,7 @@ export function coverCss(rec) {
   const data = key && state.covers.get(key);
   const u = data && dataUrlToBlobUrl(key, data);
   if (u) return `url("${u}")`;
-  return PLACEHOLDERS[cyrb53(String(rec?.id || key || 'x')) % PLACEHOLDERS.length];
+  return `var(--ph${cyrb53(String(rec?.id || key || 'x')) % PH_COUNT})`;
 }
 
 export function cover(rec, cls = '') {

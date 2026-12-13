@@ -3,6 +3,7 @@
 
 import { P, levels, el } from './player.js';
 import { cyrb53 } from './util.js';
+import { waveColors, onTheme } from './theme.js';
 
 const rng = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -10,9 +11,8 @@ const rng = (seed) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const CYAN = [123, 239, 251];
-const PINK = [255, 147, 245];
-const mix = (t) => CYAN.map((c, i) => Math.round(c + (PINK[i] - c) * t));
+// The two colors of the lit part come from the theme (waveColors).
+const mix = (t) => waveColors.a.map((c, i) => Math.round(c + (waveColors.b[i] - c) * t));
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export class Pulse {
@@ -28,6 +28,7 @@ export class Pulse {
     this.dpr = 1;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
+    onTheme(() => this.draw(performance.now())); // a paused wave is drawn again in the new colors
   }
 
   setSeed(id) {
@@ -99,14 +100,14 @@ export class Pulse {
 
     g.clearRect(0, 0, W, H);
     g.lineJoin = g.lineCap = 'round';
-    g.strokeStyle = 'rgba(185,196,255,0.30)';
+    g.strokeStyle = waveColors.track;
     g.lineWidth = 2 * dpr;
     g.stroke(path);
 
     if (px > 0) {
       const grad = g.createLinearGradient(0, 0, W, 0);
-      grad.addColorStop(0, `rgb(${CYAN})`);
-      grad.addColorStop(1, `rgb(${PINK})`);
+      grad.addColorStop(0, `rgb(${waveColors.a})`);
+      grad.addColorStop(1, `rgb(${waveColors.b})`);
       g.save();
       g.beginPath();
       g.rect(0, 0, px, H);

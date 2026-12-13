@@ -1,11 +1,9 @@
-// Things you do from the screens: add files, song menus, playlist picker, save offline. (Importing a list lives in import-flow.js.)
+// Things you do from the screens: add songs from this device, the song menu, and the playlist picker.
 
 import { h, icon, toast, menu, modal, ask, confirmBox } from './ui.js';
-import { state, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, keepStorage, isFull, storageInfo } from './store.js';
-import { lib, info, saveOffline, pending, sizeOf, dl } from './library.js';
+import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, keepStorage, isFull } from './store.js';
 import { addNext, addEnd } from './player.js';
 import { isLiked, toggleLike } from './likes.js';
-import { fmtBytes } from './util.js';
 
 /** A message that stays on screen until close() is called. */
 export function busy(text) {
@@ -89,60 +87,19 @@ export function pickPlaylist(ids) {
 export function songMenu(id, ctx = {}) {
   const t = info(id);
   if (!t) return;
-  const saved = state.tracks.has(id);
   return menu(t.title, t.artist, [
     { label: 'Play next', icon: 'queue', run: () => (addNext([id]), toast('Will play next')) },
     { label: 'Add to queue', icon: 'plus', run: () => (addEnd([id]), toast('Added to the queue')) },
     { label: isLiked(id) ? 'Remove from liked songs' : 'Like this song', icon: 'heart', run: () => toast(toggleLike(id) ? 'Added to liked songs' : 'Removed from liked songs') },
     { label: 'Add to a playlist', icon: 'list', run: () => pickPlaylist([id]) },
-    !saved && lib.index.has(id) ? { label: `Save on this device (${fmtBytes(t.size || 0)})`, icon: 'down', run: () => saveFlow([id], t.title) } : null,
     ctx.playlistId ? { label: 'Remove from this playlist', icon: 'x', run: () => removeFromPlaylist(ctx.playlistId, id) } : null,
-    saved
-      ? {
-          label: 'Remove from this device',
-          icon: 'trash',
-          danger: true,
-          run: async () => {
-            if (await confirmBox('Remove this song?', 'It will be deleted from this device.', 'Remove', true)) removeSongs([id]);
-          },
-        }
-      : null,
+    {
+      label: 'Remove from this device',
+      icon: 'trash',
+      danger: true,
+      run: async () => {
+        if (await confirmBox('Remove this song?', 'It will be deleted from this device.', 'Remove', true)) removeSongs([id]);
+      },
+    },
   ]);
-}
-
-/** Saves songs from the shared library onto this device, with a space check and a size warning. */
-export async function saveFlow(ids, label = '') {
-  const todo = pending(ids);
-  if (!todo.length) return toast('Already saved on this device');
-  if (dl.running) return toast('Another playlist is saving. Wait until it finishes.');
-  const size = sizeOf(todo);
-  const s = await storageInfo();
-  if (s.quota && s.usage + size > s.quota * 0.95) return toast(`Not enough space on this device for ${fmtBytes(size)}.`);
-  if (size > 1e9 && !(await confirmBox(`Save ${fmtBytes(size)}?`, `${todo.length} songs will be stored on this device.`, 'Save offline'))) return;
-  toast(`Saving ${todo.length} song${todo.length === 1 ? '' : 's'}`);
-  await saveOffline(todo, label);
-  if (dl.stopped) toast('Stopped. The songs saved so far are on this device.');
-  else if (dl.error === 'full') toast('This device is full. Remove some songs and try again.');
-  else if (dl.failed) toast(`${dl.failed} song${dl.failed === 1 ? '' : 's'} could not be saved. Try again.`);
-  else toast('Saved. These songs now play with no internet.');
-}
-
-/** Everything we can match against: songs on this device first, then the shared library. */
-export function matchPool() {
-  const pool = [...state.tracks.values()];
-  const seen = new Set(pool.map((t) => t.id));
-  for (const e of lib.index.values()) if (!seen.has(e.id)) pool.push(e);
-  return pool;
-}
-
-export const toWanted = (w) => ({ title: w.title, artists: w.artists || [], album: w.album || '' });
-
-/** "https://x.trycloudflare.com/?k=abc" -> the library address and key. */
-export function parseJoinLink(text) {
-  try {
-    const u = new URL(String(text).trim());
-    return { libUrl: u.searchParams.get('lib') || u.origin + u.pathname.replace(/[^/]*$/, ''), libKey: u.searchParams.get('k') || '' };
-  } catch {
-    return null;
-  }
 }

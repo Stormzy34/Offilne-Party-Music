@@ -15,6 +15,17 @@
   <meta name="apple-mobile-web-app-title" content="Party Music">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Put the saved color theme on the page before anything is drawn, so the first screen already has the right colors.
+    // (js/theme.js does the same later, and checks the name. A name nobody knows just shows the first theme.)
+    try {
+      var theme = localStorage.getItem('opm.theme');
+      if (theme && /^[a-z-]{1,30}$/.test(theme)) document.documentElement.setAttribute('data-theme', theme);
+      var ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+      var bar = document.querySelector('meta[name="theme-color"]');
+      if (bar && ink) bar.setAttribute('content', ink);
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <div id="app"></div>

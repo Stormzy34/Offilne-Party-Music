@@ -2,14 +2,13 @@
 // Songs saved on this device play with no internet. Nothing here needs a connection.
 
 import { h, icon, cover, menu } from './ui.js';
-import { state, songs } from './store.js';
-import { lib, info, pending } from './library.js';
+import { state, songs, info } from './store.js';
 import { currentId, playIds } from './player.js';
 import { recentIds, likedIds } from './likes.js';
 import { fmtBytes, norm, coverKeyOf, debounce } from './util.js';
-import { songRow, emptyState, plural, note, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
+import { songRow, emptyState, plural, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
 import { pickFiles } from './flows.js';
-import { importFlow } from './import-flow.js';
+import { statsBlock } from './views-stats.js';
 
 /** The gear button that opens Settings. */
 export const gearLink = () => h('a', { class: 'ib', href: '#/settings', 'aria-label': 'Settings' }, icon('gear', 24));
@@ -60,12 +59,8 @@ function art(ids, fallbackId) {
   return box;
 }
 
-function card(href, ids, name, sub, fallbackId, badge) {
-  const a = art(ids, fallbackId);
-  if (badge) {
-    a.append(h('span', { class: 'card-badge' + (badge === 'saved' ? ' ok' : ''), role: 'img', 'aria-label': badge === 'saved' ? 'Saved on this device' : 'Not saved yet' }, icon(badge === 'saved' ? 'saved' : 'dlcircle', 22)));
-  }
-  return h('a', { class: 'card', href }, a, h('div', { class: 'card-name', text: name }), h('div', { class: 'card-sub', text: sub }));
+function card(href, ids, name, sub, fallbackId) {
+  return h('a', { class: 'card', href }, art(ids, fallbackId), h('div', { class: 'card-name', text: name }), h('div', { class: 'card-sub', text: sub }));
 }
 
 /** Rows in columns of three that you swipe sideways, like the quick picks of a streaming app. */
@@ -79,14 +74,14 @@ export function viewHome() {
   const search = h('input', { type: 'search', class: 'field', placeholder: 'Search songs', 'aria-label': 'Search songs', autocomplete: 'off' });
   const tools = h('div', { class: 'tools' }, h('div', { class: 'search' }, icon('search', 18), search));
   const body = h('div');
+  const stats = statsBlock();
+  let withStats = false; // is "Most played" on the screen now?
   let q = '';
 
-  const results = (nq) => {
-    const pool = [...songs(), ...[...lib.index.values()].filter((e) => !state.tracks.has(e.id))];
-    return pool.filter((t) => (t._n ??= norm(`${t.title} ${t.artist} ${t.album}`)).includes(nq));
-  };
+  const results = (nq) => songs().filter((t) => (t._n ??= norm(`${t.title} ${t.artist} ${t.album}`)).includes(nq));
 
   function fill() {
+    withStats = false;
     const nq = norm(q);
     if (nq) {
       const ids = results(nq).map((t) => t.id);
@@ -102,17 +97,15 @@ export function viewHome() {
 
     const have = songs();
     const mine = state.playlists;
-    if (!have.length && !mine.length && !lib.index.size) {
+    if (!have.length && !mine.length) {
       body.replaceChildren(
         ...[
           iosNote(),
           emptyState(
             'Add your first songs',
-            'This app has no music inside. Add songs from this device, or connect to a friend’s library. Songs saved on this device play with no internet. With internet you can also play a Spotify or YouTube link.',
+            'This app has no music inside. Add songs from this device. Songs saved on this device play with no internet.',
             h('button', { type: 'button', class: 'btn fill', onclick: () => pickFiles(false) }, icon('plus', 18), 'Add songs'),
-            h('button', { type: 'button', class: 'btn', onclick: () => importFlow('any') }, icon('listplus', 18), 'Import a playlist'),
-            h('a', { class: 'btn', href: '#/online' }, icon('link', 18), 'Play a link'),
-            h('a', { class: 'btn', href: '#/shared' }, icon('cloud', 18), 'Shared library')
+            h('a', { class: 'btn', href: '#/online' }, icon('link', 18), 'Play a link')
           ),
         ].filter(Boolean)
       );
@@ -129,36 +122,33 @@ export function viewHome() {
         .filter((id) => !recent.includes(id));
       parts.push(secHead('Quick picks', 'See all', '#/songs'), pager([...recent, ...rest].slice(0, 18)));
     }
+    if (have.length) {
+      parts.push(stats.el);
+      withStats = true;
+    }
     if (mine.length) {
       parts.push(
         secHead('Your playlists', 'See all', '#/library'),
         h('div', { class: 'cards' }, mine.slice(0, 12).map((p) => card('#/playlist/' + p.id, p.ids, p.name, plural(p.ids.filter((x) => info(x)).length, 'song'), p.id)))
       );
-    } else if (have.length) {
-      parts.push(
-        h('div', { class: 'sec' },
-          note(
-            h('b', { text: 'Have a playlist on Spotify or YouTube? ' }),
-            'Bring it in as a list. The app finds the songs in your music.',
-            h('div', null, h('button', { type: 'button', class: 'btn small', onclick: () => importFlow('any') }, icon('listplus', 18), 'Import a playlist'))
-          ))
-      );
-    }
-    if (lib.index.size) {
-      const all = { id: 'all', name: 'All songs', ids: [...lib.index.keys()] };
-      parts.push(
-        secHead('From ' + (lib.name || 'the shared library'), 'See all', '#/shared'),
-        h('div', { class: 'cards' },
-          [...lib.playlists.filter((p) => p.ids.length), all].slice(0, 13).map((p) => card('#/shared/' + encodeURIComponent(p.id), p.ids, p.name, plural(p.ids.length, 'song'), p.id, pending(p.ids).length ? 'dl' : 'saved')))
-      );
     }
     body.replaceChildren(...parts.filter(Boolean));
+    if (withStats) stats.repaint();
   }
 
   search.addEventListener('input', debounce(() => ((q = search.value), fill()), 120));
   fill();
-  const redo = ['songs', 'playlists', 'lib', 'all'];
-  return { title: 'Home', actions: [gearLink()], body: h('div', null, tools, body), refresh: refresher(fill, body, redo) };
+  const redo = ['songs', 'playlists', 'all'];
+  const base = refresher(fill, body, redo);
+  return {
+    title: 'Home',
+    actions: [gearLink()],
+    body: h('div', null, tools, body),
+    refresh: (w) => {
+      base(w);
+      if (withStats) stats.update(w); // the minutes and the top 5 move while a song plays
+    },
+  };
 }
 
 // ---------- Library ----------
@@ -188,11 +178,6 @@ export function viewLibrary() {
         tile({ href: '#/liked', ic: 'heart', cls: 'liked', title: 'Liked songs', sub: plural(nLiked, 'song') }),
         tile({ href: '#/songs', ic: 'saved', cls: 'offline', title: 'Offline songs', sub: n ? `${plural(n, 'song')} on this device, ${fmtBytes(bytes)}. No internet needed.` : 'Nothing saved yet. Saved songs play with no internet.' }),
         onlineTile()),
-      secHead('Bring in your music'),
-      h('div', { class: 'tiles' },
-        tile({ onclick: () => importFlow('spotify'), ic: 'listplus', cls: 'flat', title: 'Import from Spotify', sub: 'Paste a song or playlist link, or use a file' }),
-        tile({ onclick: () => importFlow('youtube'), ic: 'listplus', cls: 'flat', title: 'Import from YouTube', sub: 'Paste a song or playlist link, or use a file' }),
-        tile({ href: '#/shared', ic: 'cloud', cls: 'flat', title: 'Shared library', sub: lib.index.size ? `${lib.name || 'Shared music'}: ${plural(lib.index.size, 'song')}` : 'Connect to a friend’s music' })),
       secHead('Playlists', state.playlists.length ? 'See all' : '', '#/playlists'),
       h('div', { class: 'tiles' }, tile({ onclick: newPlaylistFlow, ic: 'plus', cls: 'flat', title: 'New playlist', sub: 'Start an empty playlist' })),
       ...playlistRows()
@@ -211,14 +196,11 @@ export function viewLibrary() {
           fine() ? { label: 'Add a folder', icon: 'folder', run: () => pickFiles(true) } : null,
           { label: 'New playlist', icon: 'list', run: newPlaylistFlow },
           { label: 'Play a Spotify or YouTube link', icon: 'link', run: () => (location.hash = '#/online') },
-          { label: 'Import from Spotify', icon: 'listplus', run: () => importFlow('spotify') },
-          { label: 'Import from YouTube', icon: 'listplus', run: () => importFlow('youtube') },
-          { label: 'Connect to a shared library', icon: 'cloud', run: () => (location.hash = '#/shared') },
         ]),
     },
     icon('plus', 26)
   );
-  return { title: 'Library', actions: [plus, gearLink()], body: box, refresh: (w) => ['songs', 'playlists', 'lib', 'likes', 'recent', 'all'].some((x) => w.has(x)) && fill() };
+  return { title: 'Library', actions: [plus, gearLink()], body: box, refresh: (w) => ['songs', 'playlists', 'likes', 'recent', 'all'].some((x) => w.has(x)) && fill() };
 }
 
 // ---------- Recently played and Liked songs ----------
@@ -247,7 +229,7 @@ function listView({ title, getIds, emptyTitle, emptyText, redo }) {
 }
 
 export const viewRecent = () =>
-  listView({ title: 'Recently played', getIds: recentIds, emptyTitle: 'Nothing played yet', emptyText: 'Songs you play show up here.', redo: ['songs', 'lib', 'recent', 'all'] });
+  listView({ title: 'Recently played', getIds: recentIds, emptyTitle: 'Nothing played yet', emptyText: 'Songs you play show up here.', redo: ['songs', 'recent', 'all'] });
 
 export const viewLiked = () =>
-  listView({ title: 'Liked songs', getIds: likedIds, emptyTitle: 'No liked songs yet', emptyText: 'Tap the heart in the player to like a song. Liked songs stay on this device.', redo: ['songs', 'lib', 'likes', 'all'] });
+  listView({ title: 'Liked songs', getIds: likedIds, emptyTitle: 'No liked songs yet', emptyText: 'Tap the heart in the player to like a song. Liked songs stay on this device.', redo: ['songs', 'likes', 'all'] });

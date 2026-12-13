@@ -1,8 +1,19 @@
 // The player: one <audio> element, a queue, shuffle/repeat, lock-screen controls and wave levels.
+//
+// Music that keeps playing when the screen locks or the app goes to the background (Android Chrome, iPhone Safari and Chrome):
+//   - There is ONE <audio> element for the whole life of the app. A song change only sets a new src on it. A phone lets
+//     an element that was started by a tap start the next song by itself, a brand new element it would block.
+//   - The next saved song is read from the device while the current one plays (prepareNext). When a song ends, the next
+//     one starts in the same moment, with nothing to wait for (a locked iPhone can freeze the page right after a song ends).
+//   - The sound goes straight from the <audio> element to the phone. On phones it is NOT routed through Web Audio,
+//     because Android and iOS can mute Web Audio when the screen is off.
+//   - The lock screen / notification gets title, artist, cover, the playing or paused state, the position, and the buttons
+//     play, pause, previous and next (+ the seek bar). Nothing is registered for "skip 10 s": on an iPhone those buttons
+//     would replace previous and next.
+//   - Nothing in the app pauses or removes the <audio> when the page is hidden (visibilitychange, pagehide).
 
 import * as db from './db.js';
-import { state, emit, coverOf } from './store.js';
-import { info, urlFor } from './library.js';
+import { state, emit, coverOf, info } from './store.js';
 import { shuffled } from './util.js';
 import { notePlayed } from './likes.js';
 import { ICON_BIG } from './assets.js';
@@ -12,9 +23,22 @@ audio.preload = 'auto';
 audio.crossOrigin = 'anonymous';
 export const el = audio;
 
+// iPhones and iPads do not let a page change the volume: only the buttons on the side work there.
+export const canSetVolume = (() => {
+  try {
+    const probe = new Audio();
+    probe.volume = 0.5;
+    return probe.volume === 0.5;
+  } catch {
+    return false;
+  }
+})();
+
 export const P = { queue: [], base: [], index: -1, shuffle: false, repeat: 'off', playing: false, loading: false, error: '', volume: 1 };
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// A phone or tablet (also when the browser says "desktop site"): Android or iOS.
+export const MOBILE = IOS || /Android|Mobile/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true || navigator.userAgentData?.platform === 'Android';
 let objUrl = '';
 let token = 0;
 let fails = 0;
@@ -27,7 +51,7 @@ export const current = () => info(currentId());
 export const hasQueue = () => P.queue.length > 0;
 
 function ensureAudioContext() {
-  if (IOS) return; // iOS can pause Web Audio in the background, so the wave is simulated there
+  if (MOBILE) return; // phones can mute Web Audio when the screen locks, so the sound is not routed through it there and the wave is simulated
   try {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -62,18 +86,85 @@ export function levels(n) {
   return out;
 }
 
+// ---------- lock screen / notification (Media Session) ----------
+
+const session = 'mediaSession' in navigator ? navigator.mediaSession : null;
+
+/** Title, artist, album and cover of the song, for the lock screen. Without a cover of its own the song shows the app icon. */
 function setMeta(t) {
-  if (!('mediaSession' in navigator) || !t) return;
-  const cover = coverOf(t);
+  if (!session) return;
+  if (!t) {
+    try {
+      session.metadata = null;
+    } catch {}
+    return;
+  }
+  const base = { title: t.title || '', artist: t.artist || '', album: t.album || '' };
+  const cover = coverOf(t); // a small JPEG (data address) when the file has a picture
+  const artwork = cover
+    ? [192, 512].map((n) => ({ src: cover, sizes: `${n}x${n}`, type: 'image/jpeg' }))
+    : [{ src: new URL(ICON_BIG, location.href).href, sizes: '512x512', type: 'image/png' }];
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.title || '',
-      artist: t.artist || '',
-      album: t.album || '',
-      artwork: cover
-        ? [{ src: cover, sizes: '192x192', type: 'image/jpeg' }]
-        : [{ src: new URL(ICON_BIG, location.href).href, sizes: '512x512', type: 'image/png' }],
-    });
+    session.metadata = new MediaMetadata({ ...base, artwork });
+  } catch {
+    try {
+      session.metadata = new MediaMetadata(base); // a bad picture must never take the title away
+    } catch {}
+  }
+}
+
+/** Tells the lock screen what is happening: playing, paused, or nothing loaded. */
+function syncSession() {
+  if (!session) return;
+  try {
+    session.playbackState = !audio.src || audio.src === location.href ? 'none' : audio.paused ? 'paused' : 'playing';
+  } catch {}
+}
+
+let lastPos = 0;
+/** Tells the lock screen how long the song is and where it is now (the seek bar). Cleared while a new song loads. */
+function syncPosition(force = false) {
+  if (!session?.setPositionState) return;
+  const now = Date.now();
+  if (!force && now - lastPos < 1000) return;
+  lastPos = now;
+  const d = audio.duration;
+  try {
+    if (!Number.isFinite(d) || d <= 0) session.setPositionState();
+    else session.setPositionState({ duration: d, position: Math.min(Math.max(audio.currentTime || 0, 0), d), playbackRate: audio.playbackRate || 1 });
+  } catch {}
+}
+
+// ---------- the next song, ready before it is needed ----------
+
+let ahead = null; //    { id, url }: the next saved song, already read from the device
+let aheadToken = 0; //  changes whenever what was being read is no longer wanted
+
+/** The place in the queue that plays after this song ends by itself (-1: the queue is over, or the same song repeats). */
+function indexAfter() {
+  if (!P.queue.length || P.repeat === 'one') return -1;
+  const i = P.index + 1;
+  if (i < P.queue.length) return i;
+  return P.repeat === 'all' ? 0 : -1;
+}
+
+function dropAhead() {
+  aheadToken++;
+  if (ahead) URL.revokeObjectURL(ahead.url);
+  ahead = null;
+}
+
+/** Reads the next saved song from the device now, while there is time, so that it can start the moment this one ends. */
+async function prepareNext() {
+  const i = indexAfter();
+  const id = i < 0 ? '' : P.queue[i];
+  if (!id || !state.tracks.has(id)) return dropAhead();
+  if (ahead?.id === id) return;
+  dropAhead();
+  const mine = aheadToken;
+  try {
+    const blob = await db.audioGet(id);
+    if (mine === aheadToken && blob) ahead = { id, url: URL.createObjectURL(blob) }; // not if the queue changed meanwhile
   } catch {}
 }
 
@@ -97,28 +188,32 @@ async function load(i, autoplay = true) {
   emit('player');
   let src = '';
   try {
-    if (state.tracks.has(id)) {
+    if (ahead && ahead.id === id) {
+      // Already read from the device while the song before was playing: no waiting, so this song starts in this very moment.
+      src = ahead.url;
+      ahead = null;
+    } else if (state.tracks.has(id)) {
       const blob = await db.audioGet(id);
       if (mine !== token) return;
       if (!blob) throw new Error('unavailable');
       src = URL.createObjectURL(blob);
-    } else if (t?.url) {
-      if (!navigator.onLine) throw new Error('offline');
-      src = urlFor(t);
     } else throw new Error('unavailable');
   } catch (e) {
     if (mine !== token) return;
     P.loading = false;
     P.playing = false;
-    P.error = e.message === 'offline' ? 'offline' : 'unavailable';
+    P.error = 'unavailable';
+    syncSession();
     emit('player');
     if (autoplay && ++fails < P.queue.length) setTimeout(() => mine === token && next(true), 500);
     return;
   }
   if (objUrl) URL.revokeObjectURL(objUrl);
   objUrl = src.startsWith('blob:') ? src : '';
+  audio.dataset.trackId = id; // which song this sound is (the listening counter reads it)
   audio.src = src;
   setMeta(t);
+  syncPosition(true); // the length of the song before must not stay on the lock screen
   if (autoplay) {
     notePlayed(id);
     ensureAudioContext();
@@ -167,7 +262,8 @@ export function prev() {
   load(P.index > 0 ? P.index - 1 : P.repeat === 'all' ? P.queue.length - 1 : 0, true);
 }
 
-export function toggle() {
+/** Plays (and loads the song again when nothing is loaded or it failed). The lock screen's "play" button uses this, so it can never pause by mistake. */
+export function resume() {
   if (!P.queue.length) return;
   if (!audio.src || P.error) {
     fails = 0;
@@ -177,7 +273,13 @@ export function toggle() {
   if (audio.paused) {
     ensureAudioContext();
     audio.play().catch(() => {});
-  } else audio.pause();
+  }
+}
+
+export function toggle() {
+  if (!P.queue.length) return;
+  if (audio.paused || !audio.src || P.error) resume();
+  else audio.pause();
 }
 
 export const seek = (sec) => {
@@ -198,12 +300,14 @@ export function toggleShuffle() {
   P.index = Math.max(0, P.queue.indexOf(id));
   emit('player');
   saveQueue();
+  prepareNext();
 }
 
 export function cycleRepeat() {
   P.repeat = P.repeat === 'off' ? 'all' : P.repeat === 'all' ? 'one' : 'off';
   emit('player');
   saveQueue();
+  prepareNext();
 }
 
 export function addNext(ids) {
@@ -213,6 +317,7 @@ export function addNext(ids) {
   P.base.splice(Math.max(0, P.base.indexOf(id)) + 1, 0, ...ids);
   emit('player');
   saveQueue();
+  prepareNext();
 }
 
 export function addEnd(ids) {
@@ -221,6 +326,7 @@ export function addEnd(ids) {
   P.base.push(...ids);
   emit('player');
   saveQueue();
+  prepareNext();
 }
 
 export function jump(i) {
@@ -236,52 +342,85 @@ export async function restore() {
     Object.assign(P, { queue: q.queue, base: q.base || q.queue, index: Math.min(q.index ?? 0, q.queue.length - 1), shuffle: !!q.shuffle, repeat: q.repeat || 'off', volume: q.volume ?? 1 });
     audio.volume = P.volume;
     setMeta(current());
+    syncSession();
     emit('player');
   } catch {}
 }
 
-audio.addEventListener('play', () => ((P.playing = true), (P.error = ''), emit('player')));
-audio.addEventListener('playing', () => ((fails = 0), (P.loading = false), emit('player')));
-audio.addEventListener('pause', () => ((P.playing = false), emit('player')));
+// ---------- the one <audio> element: its events ----------
+
+audio.addEventListener('play', () => {
+  P.playing = true;
+  P.error = '';
+  syncSession();
+  emit('player');
+});
+audio.addEventListener('playing', () => {
+  fails = 0;
+  P.loading = false;
+  syncSession();
+  syncPosition(true);
+  emit('player');
+  prepareNext(); // read the next saved song now, while this one plays
+});
+audio.addEventListener('pause', () => {
+  P.playing = false;
+  if (!audio.ended) syncSession(); // at the end of a song the "ended" handler decides (the next song may start at once)
+  syncPosition(true);
+  emit('player');
+});
 audio.addEventListener('waiting', () => ((P.loading = true), emit('player')));
 audio.addEventListener('ended', () => {
+  // This runs in the same moment the song ends. The next song is started right here: nothing is awaited before play().
   if (P.repeat === 'one') {
     audio.currentTime = 0;
     audio.play().catch(() => {});
   } else next(true);
+  if (!P.loading) syncSession(); // the queue is over: the lock screen shows "paused"
 });
 audio.addEventListener('error', () => {
   if (!audio.src || audio.src === location.href) return;
   P.playing = false;
   P.loading = false;
-  P.error = navigator.onLine ? 'unavailable' : 'offline';
+  P.error = 'unavailable';
+  syncSession();
   emit('player');
   if (++fails < P.queue.length) setTimeout(() => next(true), 600);
 });
-audio.addEventListener('durationchange', () => emit('time'));
-let lastPos = 0;
+audio.addEventListener('loadedmetadata', () => syncPosition(true));
+audio.addEventListener('durationchange', () => (emit('time'), syncPosition(true)));
+audio.addEventListener('seeked', () => syncPosition(true));
+audio.addEventListener('ratechange', () => syncPosition(true));
 audio.addEventListener('timeupdate', () => {
   emit('time');
-  const now = Date.now();
-  if (now - lastPos > 1000 && 'mediaSession' in navigator && Number.isFinite(audio.duration) && audio.duration > 0) {
-    lastPos = now;
-    try {
-      navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate });
-    } catch {}
-  }
+  syncPosition(); // at most once a second
 });
 
-if ('mediaSession' in navigator) {
+// Hidden page, locked screen, app switch: the music goes on. Nothing here pauses it or removes the <audio>.
+// When the page is shown again, the lock screen and the screen are made to agree with what is really playing.
+function comeBack() {
+  syncSession();
+  syncPosition(true);
+  emit('player');
+}
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && comeBack());
+addEventListener('pageshow', comeBack);
+
+// The buttons of the lock screen / notification. Only these: "skip 10 seconds" is left out on purpose,
+// because an iPhone shows those buttons INSTEAD of previous and next when they are registered.
+if (session) {
   const set = (name, fn) => {
     try {
-      navigator.mediaSession.setActionHandler(name, fn);
+      session.setActionHandler(name, fn);
     } catch {}
   };
-  set('play', () => toggle());
+  set('play', () => resume());
   set('pause', () => audio.pause());
   set('previoustrack', () => prev());
   set('nexttrack', () => next());
-  set('seekto', (d) => seek(d.seekTime));
-  set('seekbackward', (d) => seek(audio.currentTime - (d.seekOffset || 10)));
-  set('seekforward', (d) => seek(audio.currentTime + (d.seekOffset || 10)));
+  set('seekto', (d) => {
+    if (d.fastSeek && 'fastSeek' in audio) audio.fastSeek(d.seekTime);
+    else seek(d.seekTime);
+    syncPosition(true);
+  });
 }

@@ -1,19 +1,24 @@
 // Offline Party Music: starts the app, builds the frame (side rail, tab bar, player), and routes between screens.
 
 import { h, icon, cover, toast, ringSvg } from './ui.js';
-import { loadAll, state, onChange, emit, setSettings } from './store.js';
-import { loadCatalog, info } from './library.js';
+import { loadAll, state, onChange, emit, setSettings, info } from './store.js';
 import * as player from './player.js';
-import { P, el as audio, currentId, current, hasQueue } from './player.js';
+import { P, el as audio, currentId, current, hasQueue, canSetVolume } from './player.js';
+import { volumeRow } from './volume.js';
 import { Pulse } from './pulse.js';
 import { fmtTime, fmtBytes } from './util.js';
 import * as V from './views.js';
 import * as H from './views-home.js';
 import * as O from './online.js';
 import { loadLists, isLiked, toggleLike } from './likes.js';
+import { loadStats, startTracking } from './stats.js';
 import { addFilesFlow } from './flows.js';
 import { initInstall, fromFile } from './install.js';
 import { ICON_SMALL } from './assets.js';
+import { initTheme } from './theme.js';
+
+// The saved color theme goes on the page first, before any screen or seek wave is drawn.
+initTheme();
 
 const $app = document.getElementById('app');
 // Phone: two tabs (Settings is the gear in the corner). Desktop: the side rail also lists Settings.
@@ -92,13 +97,23 @@ const nPlay = btn('play', 'Play', () => player.toggle(), 'play-btn big', 30);
 const nNext = btn('next', 'Next song', () => player.next(), 'ib', 28);
 const nRepeat = btn('repeat', 'Repeat', () => player.cycleRepeat());
 const nClose = btn('chevron', 'Close the player', () => closeNow());
+// Volume up and down. Where a page cannot change the volume (iPhone), the buttons on the side of the phone do it.
+const nVol = canSetVolume ? volumeRow({ get: () => P.volume, set: (v) => player.setVolume(v), label: 'Volume' }) : null;
 let showQueue = false;
 const $now = h(
   'div',
   { class: 'now', hidden: true, role: 'dialog', 'aria-label': 'Now playing' },
   h('div', { class: 'now-top' }, nClose, h('span', { class: 'now-label', text: 'Now playing' }), h('div', { class: 'now-top-r' }, nLike, btn('queue', 'Show or hide the queue', () => ((showQueue = !showQueue), paintNowMain())))),
   nMain,
-  h('div', { class: 'now-bottom' }, nErr, seekB.wrap, h('div', { class: 'times' }, nCur, nDur), h('div', { class: 'now-ctl' }, nShuffle, nPrev, nPlay, nNext, nRepeat))
+  h(
+    'div',
+    { class: 'now-bottom' },
+    nErr,
+    seekB.wrap,
+    h('div', { class: 'times' }, nCur, nDur),
+    h('div', { class: 'now-ctl' }, nShuffle, nPrev, nPlay, nNext, nRepeat),
+    nVol ? nVol.el : h('p', { class: 'hint now-vol-hint', text: 'To change the volume, use the volume buttons on the side of your phone.' })
+  )
 );
 
 function paintNowMain() {
@@ -168,8 +183,9 @@ function paintPlayer() {
     b.classList.toggle('on', P.repeat !== 'off');
     b.replaceChildren(icon(P.repeat === 'one' ? 'repeat1' : 'repeat', 22));
   }
-  nErr.textContent = P.error === 'offline' ? 'This song is not saved on this device. Connect to the internet to play it.' : P.error ? 'This song is not available right now.' : '';
+  nErr.textContent = P.error ? 'This song is not available right now.' : '';
   vol.value = Math.round(P.volume * 100);
+  nVol?.sync();
   if (!$now.hidden && showQueue) paintNowMain();
 }
 
@@ -196,8 +212,6 @@ const ROUTES = [
   [/^#\/playlists$/, () => V.viewPlaylists(), 'library'],
   [/^#\/playlist\/([^/]+)$/, (m) => V.viewPlaylist(decodeURIComponent(m[1])), 'library'],
   [/^#\/online$/, () => O.viewOnline(), 'library'],
-  [/^#\/shared$/, () => V.viewShared(), 'library'],
-  [/^#\/shared\/([^/]+)$/, (m) => V.viewSharedPlaylist(decodeURIComponent(m[1])), 'library'],
   [/^#\/settings$/, () => V.viewSettings(), 'settings'],
 ];
 
@@ -312,10 +326,7 @@ addEventListener('drop', async (e) => {
 });
 
 addEventListener('offline', () => toast('You are offline. Songs saved on this device still play.'));
-addEventListener('online', () => {
-  toast('Back online');
-  loadCatalog();
-});
+addEventListener('online', () => toast('Back online'));
 
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
@@ -337,14 +348,6 @@ function registerSW() {
 
 // ---------- start ----------
 
-async function applyJoinLink() {
-  const q = new URLSearchParams(location.search);
-  if (!q.has('k') && !q.has('lib')) return;
-  await setSettings({ libUrl: q.get('lib') || '', libKey: q.get('k') || '' });
-  history.replaceState(null, '', location.pathname + '#/shared');
-  toast('Connected to the shared library');
-}
-
 async function boot() {
   $app.replaceChildren(rail, main, $player, $now, h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' }));
   try {
@@ -356,7 +359,8 @@ async function boot() {
     return;
   }
   await loadLists().catch(() => {});
-  await applyJoinLink();
+  await loadStats();
+  startTracking();
   await player.restore();
   initInstall(() => emit('install'));
   addEventListener('hashchange', go);
@@ -366,7 +370,6 @@ async function boot() {
   updateMeter();
   document.body.classList.add('ready');
   setTimeout(() => document.getElementById('splash')?.remove(), 700);
-  loadCatalog();
   registerSW();
 }
 

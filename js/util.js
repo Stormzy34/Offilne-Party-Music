@@ -44,36 +44,6 @@ export function norm(s) {
     .trim();
 }
 
-/** Title without "(feat. x)", "[Remastered]", "- Live" and similar noise. */
-export function looseTitle(t) {
-  let s = String(t ?? '');
-  s = s.replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ');
-  s = s.replace(
-    /\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|live|mono|stereo|radio edit|single version|album version|bonus track|acoustic|demo|remix|version|edit|deluxe)\b.*$/i,
-    ''
-  );
-  s = s.replace(/\s+(?:feat\.?|ft\.?|featuring)\s.+$/i, '');
-  return norm(s) || norm(t);
-}
-
-/** Splits "A feat. B, C & D" into normalised names. */
-export function artistKeys(s) {
-  return String(s ?? '')
-    .split(/\s*(?:;|,|&|\/|\+|\bfeat\.?\s|\bft\.?\s|\bfeaturing\b|\bwith\b|\bx\b|\band\b)\s*/i)
-    .map(norm)
-    .filter(Boolean);
-}
-
-export function artistsOverlap(a, b) {
-  for (const x of a) {
-    for (const y of b) {
-      if (x === y) return true;
-      if (x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x))) return true;
-    }
-  }
-  return false;
-}
-
 export function primaryArtist(s) {
   return String(s ?? '')
     .split(/\s*(?:;|,|&|\/|\+|\bfeat\.?\s|\bft\.?\s|\bfeaturing\b)\s*/i)[0]
@@ -167,37 +137,3 @@ const MIME = {
 };
 export const mimeFor = (name) => MIME[extOf(name)] || '';
 export const isAudioName = (name) => extOf(name) in MIME && extOf(name) !== 'mp4';
-
-/** Runs fn over items with at most `limit` running at once. */
-export async function mapLimit(items, limit, fn) {
-  let next = 0;
-  const out = new Array(items.length);
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i], i);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
-export function b64urlEncode(str) {
-  const bytes = new TextEncoder().encode(str);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function b64urlDecode(s) {
-  s = String(s).replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  const bin = atob(s);
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-
-/** Percent-encodes each part of a relative path, leaving "/" alone. */
-export const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');

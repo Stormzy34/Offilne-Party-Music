@@ -1,5 +1,5 @@
 // Everything that must survive closing the app lives in the browser's IndexedDB:
-//   kv      small settings, playlists, the cached library list, the last queue
+//   kv      small settings, playlists, the last queue
 //   saved   one small record per song stored on this device (size, date, song info)
 //   audio   the audio files themselves (kept apart so lists never have to load them)
 //   covers  album art thumbnails for songs added from this device
@@ -46,6 +46,13 @@ async function tx(stores, mode, fn) {
 export const kvGet = (key) => tx('kv', 'readonly', (s) => wrap(s.get(key)));
 export const kvSet = (key, value) => tx('kv', 'readwrite', (s) => wrap(s.put(value, key)));
 export const kvDel = (key) => tx('kv', 'readwrite', (s) => wrap(s.delete(key)));
+/** Reads a value, changes it with fn and writes it back in ONE step, so two open windows cannot overwrite each other. Gives back what was written. */
+export const kvUpdate = (key, fn) =>
+  tx('kv', 'readwrite', async (s) => {
+    const next = fn(await wrap(s.get(key)));
+    await wrap(s.put(next, key));
+    return next;
+  });
 
 export const savedAll = () => tx('saved', 'readonly', (s) => wrap(s.getAll()));
 

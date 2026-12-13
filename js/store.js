@@ -8,8 +8,8 @@ import { makeTrackId, coverKeyOf, isAudioName, mimeFor, uid } from './util.js';
 export const state = {
   tracks: new Map(), // id -> record of a song stored on this device
   covers: new Map(), // coverKey -> small JPEG data URL
-  playlists: [], //     { id, name, ids: [], wanted: [], made }
-  settings: { libUrl: '', libKey: '' },
+  playlists: [], //     { id, name, ids: [], made }
+  settings: {},
   ready: false,
 };
 
@@ -38,8 +38,31 @@ export async function loadAll() {
   for (const r of saved) state.tracks.set(r.id, r);
   for (const [k, v] of covers) state.covers.set(k, v);
   state.playlists = Array.isArray(playlists) ? playlists : [];
-  state.settings = { ...state.settings, ...(settings || {}) };
+  state.settings = { ...(settings || {}) };
+  forgetOldFeatures(settings);
   state.ready = true;
+}
+
+/**
+ * Older versions also kept the address and key of a friend's shared library, a copy of its song list, the address used
+ * for playlist links, and a "not found" list on playlists. Those features are gone, so their leftovers are removed once.
+ * Songs that were saved on this device from a shared library stay: they are ordinary songs now.
+ */
+const OLD_SETTINGS = ['libUrl', 'libKey', 'appUrl'];
+function forgetOldFeatures(saved) {
+  for (const k of OLD_SETTINGS) delete state.settings[k];
+  if (OLD_SETTINGS.some((k) => saved && k in saved)) {
+    db.kvUpdate('settings', (s) => {
+      const next = { ...(s || {}) };
+      for (const k of OLD_SETTINGS) delete next[k];
+      return next;
+    }).catch(() => {});
+  }
+  if (state.playlists.some((p) => p && 'wanted' in p)) {
+    for (const p of state.playlists) delete p.wanted;
+    db.kvSet('playlists', state.playlists).catch(() => {});
+  }
+  db.kvGet('catalog').then((c) => c && db.kvDel('catalog')).catch(() => {});
 }
 
 export const isFull = (e) => e?.name === 'QuotaExceededError' || /quota|full/i.test(String(e?.message || ''));
@@ -53,6 +76,9 @@ export async function setSettings(patch) {
 // ---------- songs ----------
 
 export const songs = () => [...state.tracks.values()];
+
+/** The record of a song saved on this device, or null. */
+export const info = (id) => state.tracks.get(id) || null;
 
 export function coverOf(rec) {
   if (!rec) return '';
@@ -178,8 +204,8 @@ const persistPlaylists = () => {
 
 export const playlistById = (id) => state.playlists.find((p) => p.id === id);
 
-export function newPlaylist(name, ids = [], wanted = []) {
-  const p = { id: uid('p'), name: String(name || '').trim() || 'New playlist', ids: [...new Set(ids)], wanted, made: Date.now() };
+export function newPlaylist(name, ids = []) {
+  const p = { id: uid('p'), name: String(name || '').trim() || 'New playlist', ids: [...new Set(ids)], made: Date.now() };
   state.playlists.unshift(p);
   persistPlaylists();
   return p;
