@@ -9,7 +9,8 @@
    data-theme on <html> and keeps the choice on the device. The theme boxes in Settings carry data-theme too, so each shows its own colors.
      --ink, --ink-rgb              darkest color of the page (start screen, browser bar), and the same as numbers
      --sysbar                      the color of the bar the PHONE draws under the app (on Android the bar with the three buttons). It is the color of the tab bar.
-                                   The page cannot paint there, so js/theme.js leaves this color for sw.js, which puts it in the manifest (see js/theme.js)
+                                   The page cannot paint there, so js/theme.js leaves this color for sw.js, which puts it in the manifest (see js/theme.js).
+                                   It is also the flat color under the page background (see body): an iPhone paints the strip it leaves under the app with it
      --bg-img                      the page background (a gradient)
      --text, --text2, --text3      text, secondary text, quiet text
      --panel, --panel-hi, --panel-brd, --glass    cards and containers: fill, hover fill, border, frosted-glass blur
@@ -120,7 +121,10 @@
 html { color-scheme: dark; height: 100%; }
 body {
   height: 100%; margin: 0; color: var(--text);
-  background: var(--ink); background-image: var(--bg-img); background-attachment: fixed;
+  /* The flat color under the gradient is the color of the tab bar (--sysbar), not the darkest color of the theme (--ink). An iPhone that opens the app
+     from the Home Screen leaves a strip under the page (a known iOS bug: the page is one status bar short) and paints it with this flat color, because it
+     ignores the gradient. With the tab bar's color the strip looks like part of the tab bar, in every theme, and it changes with the theme. */
+  background: var(--sysbar); background-image: var(--bg-img); background-attachment: fixed;
   font: 400 16px/1.45 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
 }
 button, input, select, textarea { font: inherit; color: inherit; }

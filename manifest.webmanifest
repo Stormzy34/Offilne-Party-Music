@@ -1,7 +1,7 @@
 {
   "id": "./",
   "name": "Offline Party Music",
-  "short_name": "Party Music",
+  "short_name": "Offline Party Music",
   "description": "Your music, saved on your phone and PC. Plays with no internet.",
   "start_url": "./",
   "scope": "./",
