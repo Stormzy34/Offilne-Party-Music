@@ -50,6 +50,28 @@ function rgbOf(color, fallback) {
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }
 
+/** "#abc" or "#AABBCC" as "#aabbcc" ("" when it is not a color). */
+function hexOf(color) {
+  const rgb = rgbOf(color, null);
+  return rgb ? '#' + rgb.map((n) => n.toString(16).padStart(2, '0')).join('') : '';
+}
+
+// The bar that the PHONE draws under the app (on Android: the bar with the three buttons) is not part of the page, so no CSS can color it.
+// Android takes its color from the manifest of the app, and a page cannot change the manifest while it runs. So the color of the chosen theme
+// (--sysbar, the color of the tab bar) is left in a small box in this browser's cache storage (one color, no songs), and the service worker
+// (sw.js) writes it into the manifest it hands out. A new install of the app gets the color of the theme at once. An app that is already on the
+// home screen gets it when Android refreshes the app (about once a day, when the app is closed).
+export const BAR_BOX = 'opm-theme';
+export const BAR_KEY = 'bar-color';
+function leaveBarColor(color) {
+  const hex = hexOf(color);
+  if (!hex) return;
+  try {
+    if (!('caches' in window)) return; // a page opened from a file has no cache storage: nothing to leave
+    caches.open(BAR_BOX).then((box) => box.put(new URL(BAR_KEY, document.baseURI).href, new Response(hex, { headers: { 'content-type': 'text/plain' } }))).catch(() => {});
+  } catch {}
+}
+
 /** The theme is on the page: let everything that does not follow CSS by itself know. */
 function applied() {
   const css = getComputedStyle(document.documentElement);
@@ -57,6 +79,8 @@ function applied() {
   // the color of the browser bar (Chrome on Android, Safari on iPhone)
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && v('--ink')) meta.setAttribute('content', v('--ink'));
+  // the color of the bar under the app on the phone: the manifest, through the service worker
+  leaveBarColor(v('--sysbar') || v('--ink'));
   waveColors.a = rgbOf(v('--ring-a'), waveColors.a);
   waveColors.b = rgbOf(v('--ring-b'), waveColors.b);
   waveColors.track = v('--track') || waveColors.track;

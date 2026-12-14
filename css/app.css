@@ -8,6 +8,8 @@
    spacing, sizes, fonts and shapes are the same in every theme (tests/theme-layout.cjs checks that). js/theme.js puts
    data-theme on <html> and keeps the choice on the device. The theme boxes in Settings carry data-theme too, so each shows its own colors.
      --ink, --ink-rgb              darkest color of the page (start screen, browser bar), and the same as numbers
+     --sysbar                      the color of the bar the PHONE draws under the app (on Android the bar with the three buttons). It is the color of the tab bar.
+                                   The page cannot paint there, so js/theme.js leaves this color for sw.js, which puts it in the manifest (see js/theme.js)
      --bg-img                      the page background (a gradient)
      --text, --text2, --text3      text, secondary text, quiet text
      --panel, --panel-hi, --panel-brd, --glass    cards and containers: fill, hover fill, border, frosted-glass blur
@@ -19,7 +21,7 @@
      --ring-a, --ring-b, --track   progress ring, seek wave and zigzag: start color, end color, the part not played yet
      --cover-bg, --cov-*, --ico-*  covers and tile icons;  --now-bg  full-screen player;  --range  sliders;  --scroll  scrollbars */
 :root, [data-theme="neon-night"] {
-  --ink: #14173d; --ink-rgb: 20, 23, 61;
+  --ink: #14173d; --ink-rgb: 20, 23, 61; --sysbar: #14173d;
   --bg-img: radial-gradient(120% 90% at 0% 0%, #2a3470 0%, #1b1f4b 45%, #131537 100%);
   --text: #eef1ff; --text2: #a9b3dd; --text3: #8590c2;
   --navy: #1b1f4b; --line: #343c78; --hair: rgba(255, 255, 255, .06);
@@ -34,26 +36,28 @@
   --now-bg: radial-gradient(120% 80% at 50% 0%, #2f3a7c 0%, #1b1f4b 50%, #101230 100%);
   --range: #b9b4ff; --scroll: #3a4390;
 }
-/* Black Cherry: deep burgundy, translucent dark wine cards with crimson borders, cherry red accent */
+/* Black Cherry: deep burgundy, translucent dark wine cards with crimson borders, cherry red accent.
+   Made 2 points lighter (HSL lightness, like lighten(color, 2%)) on 13 Dec 2026: before it was #140408 to #2B0812, cards rgba(45, 10, 20, .75), borders #4A1222.
+   Only the dark surfaces and their borders moved; the text and the cherry red accent are the same. */
 [data-theme="black-cherry"] {
-  --ink: #140408; --ink-rgb: 20, 4, 8;
-  --bg-img: linear-gradient(160deg, #140408 0%, #2b0812 100%);
+  --ink: #1c060b; --ink-rgb: 28, 6, 11; --sysbar: #350c18;
+  --bg-img: linear-gradient(160deg, #1c060b 0%, #340a16 100%);
   --text: #f8f0f2; --text2: #b88a96; --text3: #b88a96;
-  --navy: #2d0a14; --line: #4a1222; --hair: rgba(74, 18, 34, .9);
-  --panel: rgba(45, 10, 20, .75); --panel-hi: rgba(64, 14, 28, .85); --panel-brd: #4a1222; --glass: none;
-  --bar: rgba(45, 10, 20, .75); --bar-side: rgba(45, 10, 20, .75); --bar-edge: #4a1222; --bar-blur: blur(14px); --player-bg: rgba(45, 10, 20, .75);
-  --sheet: #2d0a14; --sheet-brd: #4a1222; --toast: #3a0f1c; --scrim: rgba(10, 2, 5, .7);
+  --navy: #350c18; --line: #521426; --hair: rgba(82, 20, 38, .9);
+  --panel: rgba(53, 12, 24, .75); --panel-hi: rgba(72, 16, 32, .85); --panel-brd: #521426; --glass: none;
+  --bar: rgba(53, 12, 24, .75); --bar-side: rgba(53, 12, 24, .75); --bar-edge: #521426; --bar-blur: blur(14px); --player-bg: rgba(53, 12, 24, .75);
+  --sheet: #350c18; --sheet-brd: #521426; --toast: #421120; --scrim: rgba(18, 4, 9, .7);
   --cyan: #f2476b; --pink: #ff6b8a; --cyan-rgb: 242, 71, 107; --pink-rgb: 255, 107, 138;
   --neon: #d91e48; --on-neon: #ffffff;
   --ring-a: #d91e48; --ring-b: #d91e48; --track: rgba(184, 138, 150, .35);
-  --cover-bg: #2d0a14; --cov-a: #d91e48; --cov-b: #ff7a9a; --cov-c: #f8f0f2; --cov-bg-a: #3a0f1c; --cov-bg-b: #1a050b;
+  --cover-bg: #350c18; --cov-a: #d91e48; --cov-b: #ff7a9a; --cov-c: #f8f0f2; --cov-bg-a: #421120; --cov-bg-b: #23070f;
   --ico-1: linear-gradient(135deg, #d91e48, #f2476b); --ico-2: linear-gradient(135deg, #e8335a, #f2476b); --ico-3: linear-gradient(135deg, #8f0f2e, #b01238);
   --now-bg: var(--bg-img);
-  --range: #d91e48; --scroll: #4a1222;
+  --range: #d91e48; --scroll: #521426;
 }
 /* Metallic Black: brushed dark metal, gunmetal cards with silver borders, silver-chrome accent */
 [data-theme="metallic-black"] {
-  --ink: #0b0c0e; --ink-rgb: 11, 12, 14;
+  --ink: #0b0c0e; --ink-rgb: 11, 12, 14; --sysbar: #181a1f;
   --bg-img: linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, .035) 50%, rgba(255, 255, 255, 0) 62%), linear-gradient(160deg, #0b0c0e 0%, #1c1f24 100%);
   --text: #ffffff; --text2: #8e96a4; --text3: #8e96a4;
   --navy: #181a1f; --line: #343942; --hair: rgba(52, 57, 66, .8);
@@ -70,7 +74,7 @@
 }
 /* Mint Green: dark forest slate, deep pine cards with soft mint borders, fresh mint accent */
 [data-theme="mint-green"] {
-  --ink: #0a1612; --ink-rgb: 10, 22, 18;
+  --ink: #0a1612; --ink-rgb: 10, 22, 18; --sysbar: #142b24;
   --bg-img: linear-gradient(160deg, #0a1612 0%, #10241e 100%);
   --text: #effaf6; --text2: #8ab8a8; --text3: #8ab8a8;
   --navy: #142b24; --line: #234a3e; --hair: rgba(35, 74, 62, .8);
@@ -86,21 +90,22 @@
   --range: #3ee8b5; --scroll: #234a3e;
 }
 /* Neon Berry: pink (bottom left) to deep purple (top right), very dark plum cards, neon pink buttons and bars.
-   Made about 20% darker on 13 Dec 2026 (the first version was a bright #F20A7E to #93118C to #3B0868; the cards were rgba(20, 4, 36, .55)).
+   Made about 20% darker on 13 Dec 2026 (the first version was a bright #F20A7E to #93118C to #3B0868; the cards were rgba(20, 4, 36, .55)),
+   then 2 points lighter (HSL lightness) the same day: from #C20865 to #760E70 to #2F0653 and cards rgba(14, 2, 26, .62) to what is below. Text and accents did not change.
    The pink corner is still the brightest part, and only white text is easy to read on it everywhere, so all the text of this theme is white
    (--cyan too: it is the color of text links and of the playing song). The pink of the glows comes from --cyan-rgb and --pink-rgb. */
 [data-theme="neon-berry"] {
-  --ink: #2f0653; --ink-rgb: 47, 6, 83;
-  --bg-img: linear-gradient(to top right, #c20865 0%, #760e70 50%, #2f0653 100%);
+  --ink: #34075d; --ink-rgb: 52, 7, 93; --sysbar: #4b0641;
+  --bg-img: linear-gradient(to top right, #cc086a 0%, #7f0f79 50%, #34075d 100%);
   --text: #ffffff; --text2: #ffffff; --text3: #f0d0e8;
-  --navy: #220939; --line: rgba(255, 255, 255, .22); --hair: rgba(255, 255, 255, .12);
-  --panel: rgba(14, 2, 26, .62); --panel-hi: rgba(14, 2, 26, .76); --panel-brd: rgba(255, 255, 255, .16); --glass: none;
-  --bar: rgba(14, 2, 26, .62); --bar-side: rgba(14, 2, 26, .62); --bar-edge: rgba(255, 255, 255, .16); --bar-blur: blur(14px); --player-bg: rgba(14, 2, 26, .62);
-  --sheet: #150321; --sheet-brd: rgba(255, 255, 255, .2); --toast: #21083a; --scrim: rgba(10, 1, 20, .72);
+  --navy: #270a42; --line: rgba(255, 255, 255, .22); --hair: rgba(255, 255, 255, .12);
+  --panel: rgba(19, 3, 35, .62); --panel-hi: rgba(19, 3, 35, .76); --panel-brd: rgba(255, 255, 255, .16); --glass: none;
+  --bar: rgba(19, 3, 35, .62); --bar-side: rgba(19, 3, 35, .62); --bar-edge: rgba(255, 255, 255, .16); --bar-blur: blur(14px); --player-bg: rgba(19, 3, 35, .62);
+  --sheet: #1b042a; --sheet-brd: rgba(255, 255, 255, .2); --toast: #260943; --scrim: rgba(15, 1, 30, .72);
   --cyan: #ffffff; --pink: #ffe0f0; --cyan-rgb: 255, 143, 200; --pink-rgb: 255, 179, 218;
   --neon: #ff3399; --on-neon: #1a0430;
   --ring-a: #ff3399; --ring-b: #ff3399; --track: rgba(255, 255, 255, .35);
-  --cover-bg: #21083a; --cov-a: #ff3399; --cov-b: #e2c2eb; --cov-c: #ffffff; --cov-bg-a: #470c61; --cov-bg-b: #210537;
+  --cover-bg: #260943; --cov-a: #ff3399; --cov-b: #e2c2eb; --cov-c: #ffffff; --cov-bg-a: #4e0d6a; --cov-bg-b: #270640;
   --ico-1: linear-gradient(135deg, #ff3399, #ff66b3); --ico-2: linear-gradient(135deg, #ff66b3, #ff99cc); --ico-3: linear-gradient(135deg, #e0208a, #ff3399);
   --now-bg: var(--bg-img);
   --range: #ff3399; --scroll: rgba(255, 255, 255, .3);
@@ -142,8 +147,15 @@ body.ready #splash { opacity: 0; pointer-events: none; }
 .nav a[aria-current="page"] { color: var(--cyan); }
 .nav a[aria-current="page"] svg { filter: drop-shadow(0 0 6px rgba(var(--cyan-rgb), .6)); }
 
+/* The logo badge in the top bar (top left on the phone, top of the side rail on a PC). It is drawn from the colors of the theme: the tile is the
+   tile of the cover art and the neon lines are the cover colors (--cov-bg-a, --cov-bg-b, --cov-a, --cov-b), so a theme change repaints it at once,
+   and in the first theme it looks like the app icon. The headphones are a small mask cut from that icon (white lines with a soft glow, 16 steps of
+   see-through). It is a div, not a span: .mbrand span below is the style of the app name. The big picture on the empty screens and the start screen
+   stay the app icon itself. */
+.logo { display: block; position: relative; flex: none; overflow: hidden; background: linear-gradient(135deg, var(--cov-bg-a), var(--cov-bg-b)); --logo-mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACABAMAAAAxEHz4AAAAMFBMVEX///////////////////////////////////////////////////////////////9Or7hAAAAAEHRSTlMAESIzRFVmd4iZqrvM3e7/dpUBFQAAB/tJREFUeNrtmF+M3FUVxz/nNzMND8S9d9oCBQIzvy1g5cHtzkKCRNldMLFoYLcSkRDJlkAwCqGiUaKhGFASA1KjEYOarEkhkCDsRIiIKewQ/4RE2E54kJTQzigCauvcuxVIuzPzOz7MTNvd/d2dxUfd+zTzu/d+7/ece/7cc2BtrI3/j2H6zMsKc7b3Q/1/AyAGsbFVPegdLrgsG96f/+QVw0WgceCJvawAEaAvn5rT4+P1r1r7wfbL+gc6WxtOVVWTX2+1H0QHJvvTSdCXX5mrSVwqDQP7r6v5VQPYzM8m4PX75zxgkcFbxmD/NudXCZCXB6bQnzwwb7q34aJrvwOvXZp2nVGa/r88RXLf99GOEThH8vj1ni170k7LpAhQ3EPy9cfwckrvkz/lby9++pTzDr12dBUiyPo/FfS706DzI5eXDI2XX5kTYMszNC+orcYC7lZ9ZjCO44t+3rlCbT87ni/m412qvzOrsIAzVI/GcRxvq50wpEM35ovx5lltj62KQPvGOI6vdKr6r98+/PAva6raviNv4y2qr/ansN7p03EcX+JU2w+NF63Nj3zLqbZvzOfjXXqsr0XL6dosxfEFNdX9ny1aa60txhfPqjbH4vh8l2ztC7BF3yoNlmZUXxuOO8eJLW6YVn07jkvTOtnPkKzgjPnIBP+4stZwXUuqHb6pwqadUEX6KSF/g759xcVOm5N20dLTnC6ULp/VX/UBkMF92r75QdUfxYtX2ktV/3id6tE+Woy2qGqi+k689KT8tKpTXa6EJctu78SP7cVl3Dapqro+liCDNX1MVX8fp1jYbart2/pYQn6Ltrdpct+wSYtyX9LkFtWxla7RnMex8zn2ZFrs0eQ3FflCmZ0ryCDxjD5S0z3D6WvyH9djV+l7KwFsdsl12i4VA9OnafJ5bdqwCDZnmjmOuUAS0WZZPlPPDq2gg40cnmRvMBX6aSbLTJiwCu7WR12yPbxgky5cpW+aMINRnjatalBHuuCzLTaERcgMtd+luUIyT8pyKVkbArAZ0xrkee3yvXOiN/Hhe3pKKHNZNRMUMX+hvjWtd5ievEd6E7PNnhIu1Pd2646gCIPUhrTS/bNB1/XeEKPZ0a4SDpOpMmRCAEVeHWr5jgrMuOSKXfuBse6els802BpiYAr8lZY7fiPRaGfbZuh5UFKNEopBEQp6hEZXh9EodLRodkCpq3lfjc4hdAuC0SM0un8yBi7vLJk48ZTSKucsPvTkP1JIIqrHrfoQOQHImlY929WB1DjXRxICMGrwx2/kdZ8zgGykWY16HuQY8BJkQGKpd84yY8xW5GqAEnNVuvokwSzODdHiZ61hvoMvo1qtMGnATFE5yHjXWBWzmEF26WMj34GPhlp/+TsjQGY0qbzHet9VE4RFMKjhez8GkCwtd4icIBtp1tp0tCjffBTrCYngkVHkkp0AOQ5rq57datjIIW1XswWAM+8wbDQEb4F1BeBeQId5wbmyXGbNGLPaqMgowE1Azy9SABShtYscwAQV9TNMip2g7P0sY4BM8Vw9XEREF6nq0yOuBUS1dhE5U98fPF+bMXKWvglktRnfoNoqmVQGJgfUP1SJCpAptGpok3V2I02HNtkAZFiQgxB9NF0EczMw4CtSgBxNoFXJDA3yhkLb5wxENFRA7pU0APn3FM9jfJ0CspkDgCtz9SQzQKOSGYKIGpanOKOQyuAM2rsZwFFgYIwZgFlKQ/qiBy0zabDUVXjJRztMCoDZzn6HpUHRygQVgEOcXmjVAeYYA4vHkPyA7akiTPGgYlGMzQ+1qwBNH9FSgDcYFGupY6g/cXJqOAGQKbSrDaxvUORd0/IA7Qq8rAAtsh5LjYLWFnzOLgeQLE3XQFDyI5+jG8jLMO0BWvXc18aH8Bh1SSU6NyXvXahv2g36vj1dE1Utdz6ere1uDN6tmrhkuDjTKuZv150pDPLsG0i8eEWAX3SM+5+0uiXCDIhRL4XE+X0UzXIdWKoeLyigL3UYcOoLz3Vj3B+e8qCIUa+NkyJ79qQiu4bWzzJK89YDB7pfG9f00kT7mpHxL57txSSQYAPxAC+oT/YePJ6gTzxW9MBeEhWj4E/yx0XZGfWC8UJqhejmjYp0a7nlDBycC3Ux6iV1P+pRBIV8qjc6ihYvBh+FnkhGERw25kQZfGJxja2IF4MP1QSCEuGgSC2FQZtBj6eg9aViHn+AoAjOmlGqKQxa5CwOg5f097QIDosnGk3qyxloUs8OWWVFEZwRvF3XdbUlDJIyX7GOonhMIOp2GVzUdfElAH6Gi/0ABk8h1NXxWObl2zyZxoD9rJsCYzTcO/JY5jcVdDoNQBfKfCPBSrD51IloR/ZwtJoaVP1d5H6IxWFNQInzFNhW4H5NBdA/VxnpBMUgA2OYZGG3D+TG64EIxaT6gunesN7pQ8n1nV0goiERDIKBZ6eD70T/0F1Ip4BOB/DG6LN3hZ/7qo/XxQwEulNi1Itp3drw4YLDGS8o6b5gjCJG8SuV/w4RDfcmpR+AUpcBDTUZjSKortiAUAT1hG6B+WXdzaXhq+PLEvSFfgy8BzHpIcl7MdGyqWUMuOzdUBPWR+esx6/cU3VVrj21VzMsDevVifveYa5PD+VMVQ10WuQTqqo7+nRh1tdU2+Mm0KNSXSj2a6V9rJE8E1hkb3Xte0yffqKYwcJcwwfi+niyz/VrSIqxof4BYlbVn/6ALei1sTbWxtpYG/9L4z/4zZARth6V1gAAAABJRU5ErkJggg=="); }
+.logo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--cov-a) 20%, var(--cov-b) 80%); -webkit-mask: var(--logo-mask) center / 100% 100% no-repeat; mask: var(--logo-mask) center / 100% 100% no-repeat; }
 .mbrand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.mbrand img { width: 30px; height: 30px; border-radius: 8px; }
+.mbrand .logo { width: 30px; height: 30px; border-radius: 8px; }
 .mbrand span, .brand-name { font: 700 15px/1.1 var(--display); background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .title { font: 700 30px/1.1 var(--display); margin: 6px 0 10px; letter-spacing: -.01em; }

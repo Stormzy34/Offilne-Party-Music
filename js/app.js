@@ -14,7 +14,6 @@ import { loadLists, isLiked, toggleLike } from './likes.js';
 import { loadStats, startTracking } from './stats.js';
 import { addFilesFlow } from './flows.js';
 import { initInstall, fromFile } from './install.js';
-import { ICON_SMALL } from './assets.js';
 import { initTheme } from './theme.js';
 
 // The saved color theme goes on the page first, before any screen or seek wave is drawn.
@@ -35,14 +34,14 @@ const meter = h('div', { class: 'rail-foot' });
 const rail = h(
   'aside',
   { class: 'rail' },
-  h('a', { class: 'brand', href: '#/home', 'aria-label': 'Offline Party Music' }, h('img', { class: 'brand-mark', src: ICON_SMALL, alt: '', width: 44, height: 44 }), h('span', { class: 'brand-name' }, 'Offline', h('br'), 'Party Music')),
+  h('a', { class: 'brand', href: '#/home', 'aria-label': 'Offline Party Music' }, h('div', { class: 'logo brand-mark', 'aria-hidden': 'true' }), h('span', { class: 'brand-name' }, 'Offline', h('br'), 'Party Music')),
   h('nav', { class: 'nav', 'aria-label': 'Main' }, NAV.map(([key, label, ic, wide]) => h('a', { href: '#/' + key, 'data-nav': key, class: wide ? 'wide' : null }, icon(ic, 22), h('span', { text: label })))),
   meter
 );
 const main = h(
   'main',
   { class: 'main' },
-  h('header', { class: 'top' }, h('div', { class: 'mbrand' }, h('img', { src: ICON_SMALL, alt: '', width: 30, height: 30 }), h('span', { text: 'Offline Party Music' })), back, h('div', { class: 'titlebar' }, title, actions)),
+  h('header', { class: 'top' }, h('div', { class: 'mbrand' }, h('div', { class: 'logo', 'aria-hidden': 'true' }), h('span', { text: 'Offline Party Music' })), back, h('div', { class: 'titlebar' }, title, actions)),
   view
 );
 
