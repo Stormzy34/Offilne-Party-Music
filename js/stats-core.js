@@ -3,6 +3,8 @@
 // "Listening time" is time that a song was really playing. Time while it is paused, while it loads, while
 // someone jumps ahead in the song, and time while the app is simply open adds nothing.
 
+import { fmtTime } from './util.js';
+
 /** Stats in memory: the total, and one record per song (id -> { ms, last, title, artist }). Times are in milliseconds. */
 export const emptyStats = () => ({ ms: 0, songs: new Map() });
 
@@ -98,11 +100,5 @@ export const minsText = (ms) => {
 };
 /** Seconds after the whole minutes: 0 to 59. */
 export const secsPart = (ms) => Math.floor((Math.max(0, ms) % 60000) / 1000);
-/** Time for one song in a list: "45 s", "12 min 05 s", "1 h 12 min". */
-export function listenText(ms) {
-  const s = Math.floor(Math.max(0, ms) / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ${String(s % 60).padStart(2, '0')} s`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
-}
+/** Time for one song in a list, written like the length of a song: "0:45", "12:05", "1:12:00" (m:ss, h:mm:ss from one hour on). */
+export const listenText = (ms) => fmtTime(Math.max(0, ms) / 1000);

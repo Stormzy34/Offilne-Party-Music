@@ -129,7 +129,7 @@ export class Pulse {
       g.beginPath();
       g.arc(px, y, 11 * dpr, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = '#fff';
+      g.fillStyle = waveColors.dot; // the soft off-white of the theme's text, never pure white
       g.beginPath();
       g.arc(px, y, 4.6 * dpr, 0, Math.PI * 2);
       g.fill();

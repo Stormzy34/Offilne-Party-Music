@@ -6,7 +6,9 @@ import { state, songs, info } from './store.js';
 import { currentId, playIds } from './player.js';
 import { recentIds, likedIds } from './likes.js';
 import { fmtBytes, norm, coverKeyOf, debounce } from './util.js';
-import { songRow, emptyState, plural, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
+import { songRow, emptyState, plural, playlistSub, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
+import { isPerformance } from './layout.js';
+import { quickActions, queueBlock } from './deck.js';
 import { pickFiles } from './flows.js';
 import { statsBlock } from './views-stats.js';
 
@@ -76,12 +78,15 @@ export function viewHome() {
   const body = h('div');
   const stats = statsBlock();
   let withStats = false; // is "Most played" on the screen now?
+  let quick = null; //      the quick actions on the screen now (Performance layout only)
+  let upNext = null; //     and its "Up next" queue
   let q = '';
 
   const results = (nq) => songs().filter((t) => (t._n ??= norm(`${t.title} ${t.artist} ${t.album}`)).includes(nq));
 
   function fill() {
     withStats = false;
+    quick = upNext = null;
     const nq = norm(q);
     if (nq) {
       const ids = results(nq).map((t) => t.id);
@@ -112,7 +117,14 @@ export function viewHome() {
       return;
     }
 
-    const parts = [iosNote(), h('div', { class: 'tiles' }, onlineTile())];
+    const parts = [iosNote()];
+    if (isPerformance()) {
+      // The party deck: big quick actions first, then what plays next (the queue sits in a side panel instead on a wide PC screen).
+      quick = quickActions();
+      upNext = queueBlock('home-queue');
+      parts.push(quick.el, upNext.el);
+    }
+    parts.push(h('div', { class: 'tiles' }, onlineTile()));
     if (have.length) {
       const recent = recentIds().filter((id) => state.tracks.has(id));
       const rest = have
@@ -129,7 +141,7 @@ export function viewHome() {
     if (mine.length) {
       parts.push(
         secHead('Your playlists', 'See all', '#/library'),
-        h('div', { class: 'cards' }, mine.slice(0, 12).map((p) => card('#/playlist/' + p.id, p.ids, p.name, plural(p.ids.filter((x) => info(x)).length, 'song'), p.id)))
+        h('div', { class: 'cards' }, mine.slice(0, 12).map((p) => card('#/playlist/' + p.id, p.ids, p.name, playlistSub(p.ids.filter((x) => info(x))), p.id)))
       );
     }
     body.replaceChildren(...parts.filter(Boolean));
@@ -147,6 +159,8 @@ export function viewHome() {
     refresh: (w) => {
       base(w);
       if (withStats) stats.update(w); // the minutes and the top 5 move while a song plays
+      if (quick && ['songs', 'likes', 'recent', 'all'].some((x) => w.has(x))) quick.refresh();
+      if (upNext && ['player', 'songs', 'all'].some((x) => w.has(x))) upNext.paint();
     },
   };
 }

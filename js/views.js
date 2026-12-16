@@ -4,16 +4,20 @@
 import { h, icon, cover, toast, menu, ask, confirmBox } from './ui.js';
 import { state, songs, info, playlistById, newPlaylist, patchPlaylist, deletePlaylist, storageInfo, keepStorage, wipeAll } from './store.js';
 import { currentId, playIds } from './player.js';
-import { fmtTime, fmtBytes, norm, debounce, collator } from './util.js';
+import { fmtTime, fmtBytes, fmtCount, plural, norm, debounce, collator } from './util.js';
 import { songMenu, pickFiles } from './flows.js';
 import { resetLists } from './likes.js';
 import { resetStats } from './stats.js';
 import { isIOS, isStandalone, canPrompt, promptInstall, fromFile } from './install.js';
 import { ICON_BIG } from './assets.js';
 import { THEMES, currentTheme, setTheme } from './theme.js';
+import { LAYOUTS, currentLayout, setLayout } from './layout.js';
 
 export const fine = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+export { plural };
+
+/** "34 songs • 2:05:10": how many songs and how long they play, for a playlist (the same count and time format everywhere). */
+export const playlistSub = (ids) => `${plural(ids.length, 'song')} • ${fmtTime(ids.reduce((sum, id) => sum + (info(id)?.d || 0), 0))}`;
 export const note = (...kids) => h('div', { class: 'note' }, h('div', null, kids));
 
 /** One song: cover, title, artist, a check mark (saved on this device) and a menu. */
@@ -44,7 +48,7 @@ export function songRow(id, { ids, ctx, rank, listen } = {}) {
 // Playing a song still queues the whole list.
 export const STEP = 400;
 export const moreButton = (total, shown, again) =>
-  total > shown ? [h('div', { class: 'sec' }, h('button', { type: 'button', class: 'btn', onclick: again }, `Show more (${total - shown} left)`))] : [];
+  total > shown ? [h('div', { class: 'sec' }, h('button', { type: 'button', class: 'btn', onclick: again }, `Show more (${fmtCount(total - shown)} left)`))] : [];
 
 export function emptyState(title, text, ...buttons) {
   return h('div', { class: 'empty' }, h('img', { src: ICON_BIG, alt: '', width: 132, height: 132 }), h('h2', { text: title }), h('p', { text }), h('div', { class: 'actions' }, buttons));
@@ -104,7 +108,7 @@ export function viewSongs() {
     const nq = norm(query);
     const list = sortSongs(nq ? all.filter((t) => (t._n ??= norm(`${t.title} ${t.artist} ${t.album}`)).includes(nq)) : all.slice());
     const ids = list.map((t) => t.id);
-    count.textContent = nq ? `${list.length} of ${all.length} songs` : plural(all.length, 'song');
+    count.textContent = nq ? `${fmtCount(list.length)} of ${plural(all.length, 'song')}` : plural(all.length, 'song');
     listBox.replaceChildren(
       ...(list.length
         ? [...ids.slice(0, shown).map((id) => songRow(id, { ids })), ...moreButton(ids.length, shown, () => ((shown += STEP), fill()))]
@@ -128,7 +132,7 @@ async function renamePlaylist(id) {
 export function playlistMenu(id) {
   const p = playlistById(id);
   if (!p) return;
-  return menu(p.name, plural(p.ids.length, 'song'), [
+  return menu(p.name, playlistSub(p.ids.filter((x) => info(x))), [
     { label: 'Rename', icon: 'edit', run: () => renamePlaylist(id) },
     {
       label: 'Delete playlist',
@@ -156,7 +160,7 @@ export function playlistRows() {
     return h(
       'div',
       { class: 'row' },
-      h('a', { class: 'row-play', href: '#/playlist/' + p.id }, cover(info(ids[0]) || { id: p.id }), h('div', { class: 'row-text' }, h('div', { class: 'row-title', text: p.name }), h('div', { class: 'row-sub', text: plural(ids.length, 'song') }))),
+      h('a', { class: 'row-play', href: '#/playlist/' + p.id }, cover(info(ids[0]) || { id: p.id }), h('div', { class: 'row-text' }, h('div', { class: 'row-title', text: p.name }), h('div', { class: 'row-sub', text: playlistSub(ids) }))),
       h('button', { type: 'button', class: 'ib', 'aria-label': 'Options for ' + p.name, onclick: () => playlistMenu(p.id) }, icon('more', 20))
     );
   });
@@ -199,7 +203,7 @@ export function viewPlaylist(id) {
     const p = playlistById(id);
     if (!p) return void (location.hash = '#/library');
     const list = ids();
-    const parts = [h('p', { class: 'count', text: plural(list.length, 'song') })];
+    const parts = [h('p', { class: 'count', text: playlistSub(list) })];
     if (list.length) parts.push(...list.slice(0, shown).map((x) => songRow(x, { ids: list, ctx: { playlistId: id } })), ...moreButton(list.length, shown, () => ((shown += STEP), fill())));
     else parts.push(h('p', { class: 'hint', text: 'This playlist is empty. Use the song menu to add songs.' }));
     box.replaceChildren(...parts);
@@ -240,9 +244,32 @@ function themePicker() {
   return h('div', { class: 'setting' }, h('h3', { text: 'Theme' }), h('p', { class: 'hint', text: 'Pick the colors you like. Your choice is saved on this device.' }), group);
 }
 
+/**
+ * The Performance layout switch, right under Theme: Off (the clean layout) or On (the party deck: quick actions, the queue, and the full player
+ * controls). It looks like the theme picker (a radio group, so the arrow keys work). The choice is kept on this device (js/layout.js).
+ * The selected side shows a check mark, the other an empty circle; the colors come from the active theme.
+ */
+function layoutPicker() {
+  const now = currentLayout();
+  const group = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Performance layout' },
+    LAYOUTS.map((l) =>
+      h('label', { class: 'seg-opt' },
+        h('input', { class: 'sr', type: 'radio', name: 'layout', value: l.id, checked: l.id === now }),
+        h('span', { class: 'seg-face' },
+          h('span', { class: 'seg-ic seg-off', 'aria-hidden': 'true' }, icon('circle', 18)),
+          h('span', { class: 'seg-ic seg-on', 'aria-hidden': 'true' }, icon('saved', 18)),
+          h('span', { text: l.name })))));
+  group.addEventListener('change', (e) => setLayout(e.target.value));
+  return h('div', { class: 'setting layout-setting' },
+    h('h3', { text: 'Performance layout' }),
+    h('p', { class: 'hint', text: 'Toggle on for the full party deck layout with quick actions, queue, and player controls.' }),
+    group);
+}
+
 export function viewSettings() {
   const box = h('div');
   const themes = themePicker();
+  const layout = layoutPicker();
   const storage = h('div', { class: 'setting' }, h('h3', { text: 'Storage' }), h('p', { class: 'hint', text: 'Checking...' }));
 
   async function fillStorage() {
@@ -281,7 +308,7 @@ export function viewSettings() {
       fine() ? h('p', { class: 'hint', text: 'Keys: Space play or pause, Left and Right skip 5 seconds, N next, P previous.' }) : null);
     const offline = h('div', { class: 'setting' }, h('h3', { text: 'No internet needed to listen' }),
       h('p', { class: 'hint', text: 'Songs saved on this device play with no internet, even in airplane mode. You need internet only to open the app link the first time.' }));
-    box.replaceChildren(themes, offline, install, storage, about);
+    box.replaceChildren(themes, layout, offline, install, storage, about);
     fillStorage();
   }
   fill();

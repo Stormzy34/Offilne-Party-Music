@@ -6,7 +6,7 @@ import * as player from './player.js';
 import { P, el as audio, currentId, current, hasQueue, canSetVolume } from './player.js';
 import { volumeRow } from './volume.js';
 import { Pulse } from './pulse.js';
-import { fmtTime, fmtBytes } from './util.js';
+import { fmtTime, fmtBytes, plural } from './util.js';
 import * as V from './views.js';
 import * as H from './views-home.js';
 import * as O from './online.js';
@@ -15,9 +15,12 @@ import { loadStats, startTracking } from './stats.js';
 import { addFilesFlow } from './flows.js';
 import { initInstall, fromFile } from './install.js';
 import { initTheme } from './theme.js';
+import { initLayout, onLayout, isPerformance } from './layout.js';
+import { queueBlock } from './deck.js';
 
-// The saved color theme goes on the page first, before any screen or seek wave is drawn.
+// The saved color theme and layout (standard or performance) go on the page first, before any screen or seek wave is drawn.
 initTheme();
+initLayout();
 
 const $app = document.getElementById('app');
 // Phone: two tabs (Settings is the gear in the corner). Desktop: the side rail also lists Settings.
@@ -44,6 +47,15 @@ const main = h(
   h('header', { class: 'top' }, h('div', { class: 'mbrand' }, h('div', { class: 'logo', 'aria-hidden': 'true' }), h('span', { text: 'Offline Party Music' })), back, h('div', { class: 'titlebar' }, title, actions)),
   view
 );
+
+// ---------- the queue panel (Performance layout, on a wide PC screen: it is a column on the right; css/app.css hides it otherwise) ----------
+
+const upNext = queueBlock();
+const $queue = h('aside', { class: 'queue-panel', 'aria-label': 'Up next' }, upNext.el);
+const wide = window.matchMedia('(min-width: 1180px)'); // the same width as the panel's media query in css/app.css
+const paintQueue = () => isPerformance() && wide.matches && upNext.paint();
+onLayout(paintQueue);
+wide.addEventListener?.('change', paintQueue);
 
 // ---------- player bar and Now Playing ----------
 
@@ -131,7 +143,7 @@ function paintNowMain() {
     );
   });
   const hidden = P.queue.length - (to - from);
-  nMain.replaceChildren(h('div', { class: 'now-queue' }, rows, hidden > 0 ? h('p', { class: 'hint', text: `${hidden} more songs in the queue` }) : null));
+  nMain.replaceChildren(h('div', { class: 'now-queue' }, rows, hidden > 0 ? h('p', { class: 'hint', text: `${plural(hidden, 'more song')} in the queue` }) : null));
   nMain.querySelector('.playing')?.scrollIntoView({ block: 'center' });
 }
 
@@ -243,7 +255,7 @@ function go() {
 function updateMeter() {
   let bytes = 0;
   for (const t of state.tracks.values()) bytes += t.size || 0;
-  meter.textContent = state.tracks.size ? `${state.tracks.size} songs on this device, ${fmtBytes(bytes)}` : 'No songs on this device yet';
+  meter.textContent = state.tracks.size ? `${plural(state.tracks.size, 'song')} on this device, ${fmtBytes(bytes)}` : 'No songs on this device yet';
 }
 
 const pending = new Set();
@@ -256,6 +268,7 @@ onChange((what) => {
     const w = new Set(pending);
     pending.clear();
     if (w.has('player') || w.has('all') || w.has('likes')) paintPlayer();
+    if (w.has('player') || w.has('all') || w.has('songs')) paintQueue();
     if (cur?.refresh) {
       cur.refresh(w);
       if (cur.getTitle) title.textContent = cur.getTitle();
@@ -348,7 +361,7 @@ function registerSW() {
 // ---------- start ----------
 
 async function boot() {
-  $app.replaceChildren(rail, main, $player, $now, h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+  $app.replaceChildren(rail, main, $queue, $player, $now, h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' }));
   try {
     await loadAll();
   } catch (e) {
@@ -365,6 +378,7 @@ async function boot() {
   addEventListener('hashchange', go);
   go();
   paintPlayer();
+  paintQueue();
   paintTime();
   updateMeter();
   document.body.classList.add('ready');

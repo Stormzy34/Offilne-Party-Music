@@ -19,8 +19,8 @@ export const THEMES = [
 export const DEFAULT_THEME = THEMES[0].id;
 const known = (id) => THEMES.some((t) => t.id === id);
 
-/** The colors of the seek wave (read from --ring-a, --ring-b and --track of the theme). Changed in place when the theme changes. */
-export const waveColors = { a: [123, 239, 251], b: [255, 147, 245], track: 'rgba(185, 196, 255, .3)' };
+/** The colors of the seek wave (read from --ring-a, --ring-b, --track and the text color --text of the theme: the dot at the playhead). Changed in place when the theme changes. */
+export const waveColors = { a: [123, 239, 251], b: [255, 147, 245], track: 'rgba(185, 196, 255, .3)', dot: '#eef1ff' };
 
 const listeners = new Set();
 /** fn(themeId) runs after every theme change (and once at start). Returns a function that stops it. */
@@ -84,6 +84,7 @@ function applied() {
   waveColors.a = rgbOf(v('--ring-a'), waveColors.a);
   waveColors.b = rgbOf(v('--ring-b'), waveColors.b);
   waveColors.track = v('--track') || waveColors.track;
+  waveColors.dot = v('--text') || waveColors.dot;
   buildPlaceholders();
   for (const fn of listeners) fn(currentTheme());
 }

@@ -66,6 +66,22 @@ export function coverKeyOf(t) {
   return t.album ? albumKeyOf(t) : 't' + (t.id || makeTrackId(t.artist, '', t.title));
 }
 
+// ---------- numbers: ONE format for each kind, on every screen ----------
+//   counts     "0 songs", "1 song", "34 songs", "1,234 songs"
+//   times      "0:00", "3:45", "59:59", "1:02:03"      (m:ss, and h:mm:ss from one hour on; seconds always have two digits)
+//   sizes      "512 B", "19.3 MB", "10.7 GB"            (B without a decimal; KB, MB, GB and TB always with one decimal)
+// The digits themselves are drawn with equal widths (css/app.css: the OPM Digits fonts), so these numbers do not jiggle when they change.
+
+const COUNT = new Intl.NumberFormat('en-US');
+const whole = (n) => Math.max(0, Math.round(Number(n) || 0));
+
+/** 1234 -> "1,234" */
+export const fmtCount = (n) => COUNT.format(whole(n));
+
+/** plural(1, 'song') -> "1 song", plural(1234, 'song') -> "1,234 songs" */
+export const plural = (n, word) => `${fmtCount(n)} ${word}${whole(n) === 1 ? '' : 's'}`;
+
+/** A time in seconds as m:ss, or h:mm:ss from one hour on. */
 export function fmtTime(sec) {
   let s = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
   const h = Math.floor(s / 3600);
@@ -76,23 +92,17 @@ export function fmtTime(sec) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-export function fmtDuration(sec) {
-  const min = Math.round((sec || 0) / 60);
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  return `${h} h ${min % 60} min`;
-}
-
+/** A size in bytes: "512 B", "19.3 MB", "10.7 GB" (1000 bytes to the KB, like phones and Windows Explorer show it). */
 export function fmtBytes(n) {
-  n = Number(n) || 0;
+  n = Math.max(0, Number(n) || 0);
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
-  while (n >= 1000 && i < units.length - 1) {
+  // 999.96 KB would show as "1000.0 KB": it moves up to "1.0 MB" instead
+  while (i < units.length - 1 && (i === 0 ? n >= 1000 : Math.round(n * 10) / 10 >= 1000)) {
     n /= 1000;
     i++;
   }
-  const v = i === 0 || n >= 100 ? Math.round(n) : Math.round(n * 10) / 10;
-  return `${v} ${units[i]}`;
+  return i === 0 ? `${Math.round(n)} B` : `${n.toFixed(1)} ${units[i]}`;
 }
 
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });

@@ -1,19 +1,31 @@
 /* Offline Party Music. The palette comes straight from the logo: a navy tile with cyan-to-pink neon lines. */
 @font-face { font-family: "Adventor"; src: url("../fonts/texgyreadventor-bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "DM Sans"; src: url("../fonts/DMSans.woff") format("woff"); font-weight: 400 800; font-display: swap; }
+/* DM Sans has no tabular numbers (its 1 is half as wide as its 0), so a time that counts up would jiggle, and CSS "tabular-nums" alone does nothing for it.
+   These four tiny fonts hold only the digits 0-9 of DM Sans, every digit the same width (tools/make-digit-fonts.py makes them). They come first in --body
+   and only for digits (unicode-range); every other letter is still DM Sans. */
+@font-face { font-family: "OPM Digits"; src: url("../fonts/OPMDigits-400.woff") format("woff"); font-weight: 400; unicode-range: U+0030-0039; font-display: swap; }
+@font-face { font-family: "OPM Digits"; src: url("../fonts/OPMDigits-500.woff") format("woff"); font-weight: 500; unicode-range: U+0030-0039; font-display: swap; }
+@font-face { font-family: "OPM Digits"; src: url("../fonts/OPMDigits-600.woff") format("woff"); font-weight: 600; unicode-range: U+0030-0039; font-display: swap; }
+@font-face { font-family: "OPM Digits"; src: url("../fonts/OPMDigits-700.woff") format("woff"); font-weight: 700; unicode-range: U+0030-0039; font-display: swap; }
 
 /* ---------- themes ----------
    Every color of the app comes from the tokens below. The first block is the original look (Neon Night); every other
    theme is one block that sets the same tokens: [data-theme="black-cherry"] and so on. A theme changes COLORS ONLY:
    spacing, sizes, fonts and shapes are the same in every theme (tests/theme-layout.cjs checks that). js/theme.js puts
    data-theme on <html> and keeps the choice on the device. The theme boxes in Settings carry data-theme too, so each shows its own colors.
+   The Performance layout (js/layout.js, data-layout on <html>) has no colors of its own: it is drawn with these same tokens, so it follows every theme.
+   There is no pure white (#ffffff) and no pure black (#000000) anywhere in the app: light parts are the soft off-white of the theme (--text, --lift-rgb)
+   and dark parts are the dark tint of the theme (--ink, --shade-rgb).
      --ink, --ink-rgb              darkest color of the page (start screen, browser bar), and the same as numbers
      --sysbar                      the color of the bar the PHONE draws under the app (on Android the bar with the three buttons). It is the color of the tab bar.
                                    The page cannot paint there, so js/theme.js leaves this color for sw.js, which puts it in the manifest (see js/theme.js).
                                    It is also the flat color under the page background (see body): an iPhone paints the strip it leaves under the app with it
      --bg-img                      the page background (a gradient)
      --text, --text2, --text3      text, secondary text, quiet text
-     --panel, --panel-hi, --panel-brd, --glass    cards and containers: fill, hover fill, border, frosted-glass blur
+     --lift-rgb, --shade-rgb       the soft off-white and the dark tint of the theme, as numbers: hover fills and hairlines are rgba(var(--lift-rgb), .06),
+                                   shadows are rgba(var(--shade-rgb), .2)
+     --panel, --panel-hi, --panel-brd, --glass    cards and containers: fill, hover fill, border (soft, half see-through), frosted-glass blur
      --bar, --bar-side, --bar-edge, --bar-blur, --player-bg    tab bar (phone), side rail (PC), edges and blur, player bar
      --sheet, --sheet-brd, --toast, --scrim       dialogs, messages, and the dark layer behind a dialog
      --hair, --line, --navy        lines between rows, lines around fields, the inside of outline buttons
@@ -25,10 +37,11 @@
   --ink: #14173d; --ink-rgb: 20, 23, 61; --sysbar: #14173d;
   --bg-img: radial-gradient(120% 90% at 0% 0%, #2a3470 0%, #1b1f4b 45%, #131537 100%);
   --text: #eef1ff; --text2: #a9b3dd; --text3: #8590c2;
-  --navy: #1b1f4b; --line: #343c78; --hair: rgba(255, 255, 255, .06);
-  --panel: rgba(255, 255, 255, .05); --panel-hi: rgba(255, 255, 255, .08); --panel-brd: rgba(255, 255, 255, .06); --glass: none;
-  --bar: rgba(20, 23, 61, .94); --bar-side: rgba(14, 16, 48, .5); --bar-edge: rgba(255, 255, 255, .08); --bar-blur: blur(14px); --player-bg: rgba(27, 31, 75, .96);
-  --sheet: #252b5e; --sheet-brd: transparent; --toast: #2c3374; --scrim: rgba(8, 9, 30, .62);
+  --lift-rgb: 238, 241, 255; --shade-rgb: 8, 9, 30;
+  --navy: #1b1f4b; --line: #343c78; --hair: rgba(var(--lift-rgb), .06);
+  --panel: rgba(var(--lift-rgb), .05); --panel-hi: rgba(var(--lift-rgb), .08); --panel-brd: rgba(var(--lift-rgb), .06); --glass: none;
+  --bar: rgba(20, 23, 61, .94); --bar-side: rgba(14, 16, 48, .5); --bar-edge: rgba(var(--lift-rgb), .07); --bar-blur: blur(14px); --player-bg: rgba(27, 31, 75, .96);
+  --sheet: #252b5e; --sheet-brd: transparent; --toast: #2c3374; --scrim: rgba(var(--shade-rgb), .62);
   --cyan: #7befFb; --pink: #ff93f5; --cyan-rgb: 123, 239, 251; --pink-rgb: 255, 147, 245;
   --neon: linear-gradient(90deg, #7befFb, #ff93f5); --on-neon: #14173d;
   --ring-a: #7befFb; --ring-b: #ff93f5; --track: rgba(185, 196, 255, .27);
@@ -37,38 +50,42 @@
   --now-bg: radial-gradient(120% 80% at 50% 0%, #2f3a7c 0%, #1b1f4b 50%, #101230 100%);
   --range: #b9b4ff; --scroll: #3a4390;
 }
-/* Black Cherry: deep burgundy, translucent dark wine cards with crimson borders, cherry red accent.
+/* Black Cherry: deep burgundy, translucent dark wine cards with soft crimson borders, cherry red accent.
    Made 2 points lighter (HSL lightness, like lighten(color, 2%)) on 13 Dec 2026: before it was #140408 to #2B0812, cards rgba(45, 10, 20, .75), borders #4A1222.
-   Only the dark surfaces and their borders moved; the text and the cherry red accent are the same. */
+   Only the dark surfaces and their borders moved; the text and the cherry red accent are the same.
+   15 Dec 2026: no pure white any more (the text on the cherry red buttons is a soft pink-white), and the borders of cards, bars and dialogs are
+   the same crimson (#521426) but 40% see-through, so the shadows do the separating. */
 [data-theme="black-cherry"] {
   --ink: #1c060b; --ink-rgb: 28, 6, 11; --sysbar: #350c18;
   --bg-img: linear-gradient(160deg, #1c060b 0%, #340a16 100%);
   --text: #f8f0f2; --text2: #b88a96; --text3: #b88a96;
-  --navy: #350c18; --line: #521426; --hair: rgba(82, 20, 38, .9);
-  --panel: rgba(53, 12, 24, .75); --panel-hi: rgba(72, 16, 32, .85); --panel-brd: #521426; --glass: none;
-  --bar: rgba(53, 12, 24, .75); --bar-side: rgba(53, 12, 24, .75); --bar-edge: #521426; --bar-blur: blur(14px); --player-bg: rgba(53, 12, 24, .75);
-  --sheet: #350c18; --sheet-brd: #521426; --toast: #421120; --scrim: rgba(18, 4, 9, .7);
+  --lift-rgb: 248, 240, 242; --shade-rgb: 18, 4, 9;
+  --navy: #350c18; --line: #521426; --hair: rgba(82, 20, 38, .6);
+  --panel: rgba(53, 12, 24, .75); --panel-hi: rgba(72, 16, 32, .85); --panel-brd: rgba(82, 20, 38, .6); --glass: none;
+  --bar: rgba(53, 12, 24, .75); --bar-side: rgba(53, 12, 24, .75); --bar-edge: rgba(82, 20, 38, .6); --bar-blur: blur(14px); --player-bg: rgba(53, 12, 24, .75);
+  --sheet: #350c18; --sheet-brd: rgba(82, 20, 38, .6); --toast: #421120; --scrim: rgba(var(--shade-rgb), .7);
   --cyan: #f2476b; --pink: #ff6b8a; --cyan-rgb: 242, 71, 107; --pink-rgb: 255, 107, 138;
-  --neon: #d91e48; --on-neon: #ffffff;
+  --neon: #d91e48; --on-neon: #fff3f6;
   --ring-a: #d91e48; --ring-b: #d91e48; --track: rgba(184, 138, 150, .35);
   --cover-bg: #350c18; --cov-a: #d91e48; --cov-b: #ff7a9a; --cov-c: #f8f0f2; --cov-bg-a: #421120; --cov-bg-b: #23070f;
   --ico-1: linear-gradient(135deg, #d91e48, #f2476b); --ico-2: linear-gradient(135deg, #e8335a, #f2476b); --ico-3: linear-gradient(135deg, #8f0f2e, #b01238);
   --now-bg: var(--bg-img);
   --range: #d91e48; --scroll: #521426;
 }
-/* Metallic Black: brushed dark metal, gunmetal cards with silver borders, silver-chrome accent */
+/* Metallic Black: brushed dark metal, gunmetal cards with soft silver borders, silver-chrome accent. No pure white: the text is a cool silver-white. */
 [data-theme="metallic-black"] {
   --ink: #0b0c0e; --ink-rgb: 11, 12, 14; --sysbar: #181a1f;
-  --bg-img: linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, .035) 50%, rgba(255, 255, 255, 0) 62%), linear-gradient(160deg, #0b0c0e 0%, #1c1f24 100%);
-  --text: #ffffff; --text2: #8e96a4; --text3: #8e96a4;
-  --navy: #181a1f; --line: #343942; --hair: rgba(52, 57, 66, .8);
-  --panel: #181a1f; --panel-hi: #20232a; --panel-brd: #343942; --glass: none;
-  --bar: #181a1f; --bar-side: #181a1f; --bar-edge: #343942; --bar-blur: none; --player-bg: #181a1f;
-  --sheet: #181a1f; --sheet-brd: #343942; --toast: #20232a; --scrim: rgba(3, 4, 5, .7);
+  --bg-img: linear-gradient(115deg, rgba(var(--lift-rgb), 0) 38%, rgba(var(--lift-rgb), .035) 50%, rgba(var(--lift-rgb), 0) 62%), linear-gradient(160deg, #0b0c0e 0%, #1c1f24 100%);
+  --text: #eceff4; --text2: #8e96a4; --text3: #8e96a4;
+  --lift-rgb: 236, 239, 244; --shade-rgb: 3, 4, 6;
+  --navy: #181a1f; --line: #343942; --hair: rgba(52, 57, 66, .5);
+  --panel: #181a1f; --panel-hi: #20232a; --panel-brd: rgba(52, 57, 66, .65); --glass: none;
+  --bar: #181a1f; --bar-side: #181a1f; --bar-edge: rgba(52, 57, 66, .65); --bar-blur: none; --player-bg: #181a1f;
+  --sheet: #181a1f; --sheet-brd: rgba(52, 57, 66, .65); --toast: #20232a; --scrim: rgba(var(--shade-rgb), .7);
   --cyan: #c4cbd4; --pink: #e3e8ee; --cyan-rgb: 196, 203, 212; --pink-rgb: 227, 232, 238;
   --neon: #c4cbd4; --on-neon: #0b0c0e;
   --ring-a: #c4cbd4; --ring-b: #c4cbd4; --track: rgba(142, 150, 164, .35);
-  --cover-bg: #23262d; --cov-a: #c4cbd4; --cov-b: #8e96a4; --cov-c: #ffffff; --cov-bg-a: #2a2e36; --cov-bg-b: #121418;
+  --cover-bg: #23262d; --cov-a: #c4cbd4; --cov-b: #8e96a4; --cov-c: #eceff4; --cov-bg-a: #2a2e36; --cov-bg-b: #121418;
   --ico-1: linear-gradient(135deg, #e3e8ee, #c4cbd4); --ico-2: linear-gradient(135deg, #c4cbd4, #9aa3af); --ico-3: linear-gradient(135deg, #b4bcc6, #8e96a4);
   --now-bg: var(--bg-img);
   --range: #c4cbd4; --scroll: #343942;
@@ -78,10 +95,11 @@
   --ink: #0a1612; --ink-rgb: 10, 22, 18; --sysbar: #142b24;
   --bg-img: linear-gradient(160deg, #0a1612 0%, #10241e 100%);
   --text: #effaf6; --text2: #8ab8a8; --text3: #8ab8a8;
-  --navy: #142b24; --line: #234a3e; --hair: rgba(35, 74, 62, .8);
-  --panel: #142b24; --panel-hi: #1a3830; --panel-brd: #234a3e; --glass: none;
-  --bar: #142b24; --bar-side: #142b24; --bar-edge: #234a3e; --bar-blur: none; --player-bg: #142b24;
-  --sheet: #142b24; --sheet-brd: #234a3e; --toast: #1a3830; --scrim: rgba(3, 9, 7, .7);
+  --lift-rgb: 239, 250, 246; --shade-rgb: 3, 9, 7;
+  --navy: #142b24; --line: #234a3e; --hair: rgba(35, 74, 62, .5);
+  --panel: #142b24; --panel-hi: #1a3830; --panel-brd: rgba(35, 74, 62, .65); --glass: none;
+  --bar: #142b24; --bar-side: #142b24; --bar-edge: rgba(35, 74, 62, .65); --bar-blur: none; --player-bg: #142b24;
+  --sheet: #142b24; --sheet-brd: rgba(35, 74, 62, .65); --toast: #1a3830; --scrim: rgba(var(--shade-rgb), .7);
   --cyan: #3ee8b5; --pink: #8cf5d8; --cyan-rgb: 62, 232, 181; --pink-rgb: 140, 245, 216;
   --neon: #3ee8b5; --on-neon: #071a14;
   --ring-a: #3ee8b5; --ring-b: #3ee8b5; --track: rgba(138, 184, 168, .35);
@@ -92,31 +110,60 @@
 }
 /* Neon Berry: pink (bottom left) to deep purple (top right), very dark plum cards, neon pink buttons and bars.
    Made about 20% darker on 13 Dec 2026 (the first version was a bright #F20A7E to #93118C to #3B0868; the cards were rgba(20, 4, 36, .55)),
-   then 2 points lighter (HSL lightness) the same day: from #C20865 to #760E70 to #2F0653 and cards rgba(14, 2, 26, .62) to what is below. Text and accents did not change.
-   The pink corner is still the brightest part, and only white text is easy to read on it everywhere, so all the text of this theme is white
-   (--cyan too: it is the color of text links and of the playing song). The pink of the glows comes from --cyan-rgb and --pink-rgb. */
+   then 2 points lighter (HSL lightness) the same day: from #C20865 to #760E70 to #2F0653 and cards rgba(14, 2, 26, .62) to what is below. Accents did not change.
+   The pink corner is still the brightest part, and only a very light text is easy to read on it everywhere, so all the text of this theme is a very light
+   pink-white (--cyan too: it is the color of text links and of the playing song). 15 Dec 2026: that light text is no longer pure white (#fff4fa and #ffe9f5; the
+   contrast on the brightest corner is still above 4.5 to 1). The pink of the glows comes from --cyan-rgb and --pink-rgb. */
 [data-theme="neon-berry"] {
   --ink: #34075d; --ink-rgb: 52, 7, 93; --sysbar: #4b0641;
   --bg-img: linear-gradient(to top right, #cc086a 0%, #7f0f79 50%, #34075d 100%);
-  --text: #ffffff; --text2: #ffffff; --text3: #f0d0e8;
-  --navy: #270a42; --line: rgba(255, 255, 255, .22); --hair: rgba(255, 255, 255, .12);
-  --panel: rgba(19, 3, 35, .62); --panel-hi: rgba(19, 3, 35, .76); --panel-brd: rgba(255, 255, 255, .16); --glass: none;
-  --bar: rgba(19, 3, 35, .62); --bar-side: rgba(19, 3, 35, .62); --bar-edge: rgba(255, 255, 255, .16); --bar-blur: blur(14px); --player-bg: rgba(19, 3, 35, .62);
-  --sheet: #1b042a; --sheet-brd: rgba(255, 255, 255, .2); --toast: #260943; --scrim: rgba(15, 1, 30, .72);
-  --cyan: #ffffff; --pink: #ffe0f0; --cyan-rgb: 255, 143, 200; --pink-rgb: 255, 179, 218;
+  --text: #fff4fa; --text2: #ffe9f5; --text3: #f0d0e8;
+  --lift-rgb: 255, 244, 250; --shade-rgb: 15, 1, 30;
+  --navy: #270a42; --line: rgba(var(--lift-rgb), .22); --hair: rgba(var(--lift-rgb), .1);
+  --panel: rgba(19, 3, 35, .62); --panel-hi: rgba(19, 3, 35, .76); --panel-brd: rgba(var(--lift-rgb), .12); --glass: none;
+  --bar: rgba(19, 3, 35, .62); --bar-side: rgba(19, 3, 35, .62); --bar-edge: rgba(var(--lift-rgb), .12); --bar-blur: blur(14px); --player-bg: rgba(19, 3, 35, .62);
+  --sheet: #1b042a; --sheet-brd: rgba(var(--lift-rgb), .14); --toast: #260943; --scrim: rgba(var(--shade-rgb), .72);
+  --cyan: #fff4fa; --pink: #ffe0f0; --cyan-rgb: 255, 143, 200; --pink-rgb: 255, 179, 218;
   --neon: #ff3399; --on-neon: #1a0430;
-  --ring-a: #ff3399; --ring-b: #ff3399; --track: rgba(255, 255, 255, .35);
-  --cover-bg: #260943; --cov-a: #ff3399; --cov-b: #e2c2eb; --cov-c: #ffffff; --cov-bg-a: #4e0d6a; --cov-bg-b: #270640;
+  --ring-a: #ff3399; --ring-b: #ff3399; --track: rgba(var(--lift-rgb), .35);
+  --cover-bg: #260943; --cov-a: #ff3399; --cov-b: #e2c2eb; --cov-c: #fff4fa; --cov-bg-a: #4e0d6a; --cov-bg-b: #270640;
   --ico-1: linear-gradient(135deg, #ff3399, #ff66b3); --ico-2: linear-gradient(135deg, #ff66b3, #ff99cc); --ico-3: linear-gradient(135deg, #e0208a, #ff3399);
   --now-bg: var(--bg-img);
-  --range: #ff3399; --scroll: rgba(255, 255, 255, .3);
+  --range: #ff3399; --scroll: rgba(var(--lift-rgb), .3);
 }
 :root {
   --display: "Adventor", "TeX Gyre Adventor", "Century Gothic", "Avenir Next", system-ui, sans-serif;
-  --body: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: "OPM Digits", "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  /* Corners: ONE scale for the whole app, in every theme and in both layouts. A shape inside another shape has the radius of the outer one minus the
+     space between them (24 - 12 = 12), so the curves line up: a tile (24) with 12 of room round its icon badge (12), a theme preview (16) with 4 round its picture (12). */
+  --r-sm: 8px;     /* small things: the logo badge on a phone, the focus ring, queue covers, the little cards in a theme preview */
+  --r-md: 12px;    /* fields and menus, song covers, nav links, the icon badge inside a card */
+  --r-lg: 16px;    /* notes, playlist pictures, embedded players, messages, the frame of a theme preview */
+  --r-xl: 24px;    /* cards and tiles, dialogs, the quick actions */
+  --r-2xl: 32px;   /* the big cover of Now playing, the big app picture */
+  --r-pill: 999px; /* buttons, switches, thin bars */
+  /* Icons: ONE stroke width for every icon (js/ui.js draws them all the same way) */
+  --icon-stroke: 2;
+  /* The red of a dangerous button, the same in every theme (soft, not a pure red) */
+  --danger: #ff7a9a; --on-danger: #2b0a16; --danger-text: #ff9bb0; --danger-note: #ffb4c4;
+}
+/* Shadows: wide, soft and low in opacity, tinted with the dark color of the theme (--shade-rgb), never pure black. They do the work that hard lines did.
+   The shadow of a bar at the bottom of the screen must never go DOWN: an iPhone leaves a strip under the app (see body) and paints it with the flat color of the
+   tab bar, so even a faint shadow leaking into it would draw a seam between the bar and the strip. That is why --shadow-up has a negative spread and an offset up:
+   it ends 4px above the bottom edge of the bar (tests/theme-e2e.cjs checks the strip pixel by pixel). */
+:root, [data-theme] {
+  --shadow-1: 0 1px 2px rgba(var(--shade-rgb), .06), 0 10px 30px rgba(var(--shade-rgb), .14);   /* cards, tiles, switches */
+  --shadow-2: 0 2px 4px rgba(var(--shade-rgb), .08), 0 16px 48px rgba(var(--shade-rgb), .2);    /* covers, messages */
+  --shadow-3: 0 4px 8px rgba(var(--shade-rgb), .1), 0 30px 90px rgba(var(--shade-rgb), .3);     /* dialogs, the big cover */
+  --shadow-up: 0 -20px 32px -16px rgba(var(--shade-rgb), .34);                                   /* the bars at the bottom of the screen: it only goes UP (see the note above) */
+  --glow: 0 8px 24px rgba(var(--pink-rgb), .28);                                                 /* the play button */
+  --glow-big: 0 12px 36px rgba(var(--cyan-rgb), .26), 0 16px 48px rgba(var(--pink-rgb), .18);   /* the big play button */
 }
 * { box-sizing: border-box; }
+/* Tabular numbers everywhere (the digits are drawn with equal widths, see the OPM Digits fonts above). It is !important because every "font:" shorthand
+   in this file resets font-variant-numeric to normal. */
+* { font-variant-numeric: tabular-nums !important; }
 [hidden] { display: none !important; }
 html { color-scheme: dark; height: 100%; }
 body {
@@ -131,11 +178,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
 a { color: inherit; text-decoration: none; }
 img { display: block; }
-:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: var(--r-sm); }
 .nojs { padding: 24px; }
+.ic { stroke-width: var(--icon-stroke); }
 
 #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background-color: var(--ink); background-image: var(--bg-img); background-attachment: fixed; transition: opacity .45s ease; }
-#splash img { border-radius: 24px; filter: drop-shadow(0 0 26px rgba(var(--pink-rgb), .3)); }
+#splash img { border-radius: var(--r-xl); filter: drop-shadow(0 10px 32px rgba(var(--pink-rgb), .26)); }
 body.ready #splash { opacity: 0; pointer-events: none; }
 
 /* ---------- layout: phone first (tab bar at the bottom), desktop gets a side rail ---------- */
@@ -143,23 +191,18 @@ body.ready #splash { opacity: 0; pointer-events: none; }
 .main { grid-area: main; overflow-y: auto; padding: calc(var(--safe-t) + 14px) 16px 28px; }
 .main > header, #view { max-width: 860px; margin-inline: auto; }
 .player { grid-area: player; }
-.rail { grid-area: rail; display: flex; flex-direction: column; background: var(--bar); border-top: 1px solid var(--bar-edge); padding-bottom: var(--safe-b); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
+.rail { grid-area: rail; display: flex; flex-direction: column; background: var(--bar); border-top: 1px solid var(--bar-edge); box-shadow: var(--shadow-up); padding-bottom: var(--safe-b); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
 .brand, .rail-foot { display: none; }
 .nav { display: grid; grid-template-columns: repeat(2, 1fr); }
 .nav a.wide { display: none; }
 .nav a { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; color: var(--text3); font-size: 12px; font-weight: 500; }
 .nav a[aria-current="page"] { color: var(--cyan); }
-.nav a[aria-current="page"] svg { filter: drop-shadow(0 0 6px rgba(var(--cyan-rgb), .6)); }
+.nav a[aria-current="page"] svg { filter: drop-shadow(0 2px 8px rgba(var(--cyan-rgb), .45)); }
 
-/* The logo badge in the top bar (top left on the phone, top of the side rail on a PC). It is drawn from the colors of the theme: the tile is the
-   tile of the cover art and the neon lines are the cover colors (--cov-bg-a, --cov-bg-b, --cov-a, --cov-b), so a theme change repaints it at once,
-   and in the first theme it looks like the app icon. The headphones are a small mask cut from that icon (white lines with a soft glow, 16 steps of
-   see-through). It is a div, not a span: .mbrand span below is the style of the app name. The big picture on the empty screens and the start screen
-   stay the app icon itself. */
 .logo { display: block; position: relative; flex: none; overflow: hidden; background: linear-gradient(135deg, var(--cov-bg-a), var(--cov-bg-b)); --logo-mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACABAMAAAAxEHz4AAAAMFBMVEX///////////////////////////////////////////////////////////////9Or7hAAAAAEHRSTlMAESIzRFVmd4iZqrvM3e7/dpUBFQAAB/tJREFUeNrtmF+M3FUVxz/nNzMND8S9d9oCBQIzvy1g5cHtzkKCRNldMLFoYLcSkRDJlkAwCqGiUaKhGFASA1KjEYOarEkhkCDsRIiIKewQ/4RE2E54kJTQzigCauvcuxVIuzPzOz7MTNvd/d2dxUfd+zTzu/d+7/ece/7cc2BtrI3/j2H6zMsKc7b3Q/1/AyAGsbFVPegdLrgsG96f/+QVw0WgceCJvawAEaAvn5rT4+P1r1r7wfbL+gc6WxtOVVWTX2+1H0QHJvvTSdCXX5mrSVwqDQP7r6v5VQPYzM8m4PX75zxgkcFbxmD/NudXCZCXB6bQnzwwb7q34aJrvwOvXZp2nVGa/r88RXLf99GOEThH8vj1ni170k7LpAhQ3EPy9cfwckrvkz/lby9++pTzDr12dBUiyPo/FfS706DzI5eXDI2XX5kTYMszNC+orcYC7lZ9ZjCO44t+3rlCbT87ni/m412qvzOrsIAzVI/GcRxvq50wpEM35ovx5lltj62KQPvGOI6vdKr6r98+/PAva6raviNv4y2qr/ansN7p03EcX+JU2w+NF63Nj3zLqbZvzOfjXXqsr0XL6dosxfEFNdX9ny1aa60txhfPqjbH4vh8l2ztC7BF3yoNlmZUXxuOO8eJLW6YVn07jkvTOtnPkKzgjPnIBP+4stZwXUuqHb6pwqadUEX6KSF/g759xcVOm5N20dLTnC6ULp/VX/UBkMF92r75QdUfxYtX2ktV/3id6tE+Woy2qGqi+k689KT8tKpTXa6EJctu78SP7cVl3Dapqro+liCDNX1MVX8fp1jYbart2/pYQn6Ltrdpct+wSYtyX9LkFtWxla7RnMex8zn2ZFrs0eQ3FflCmZ0ryCDxjD5S0z3D6WvyH9djV+l7KwFsdsl12i4VA9OnafJ5bdqwCDZnmjmOuUAS0WZZPlPPDq2gg40cnmRvMBX6aSbLTJiwCu7WR12yPbxgky5cpW+aMINRnjatalBHuuCzLTaERcgMtd+luUIyT8pyKVkbArAZ0xrkee3yvXOiN/Hhe3pKKHNZNRMUMX+hvjWtd5ievEd6E7PNnhIu1Pd2646gCIPUhrTS/bNB1/XeEKPZ0a4SDpOpMmRCAEVeHWr5jgrMuOSKXfuBse6els802BpiYAr8lZY7fiPRaGfbZuh5UFKNEopBEQp6hEZXh9EodLRodkCpq3lfjc4hdAuC0SM0un8yBi7vLJk48ZTSKucsPvTkP1JIIqrHrfoQOQHImlY929WB1DjXRxICMGrwx2/kdZ8zgGykWY16HuQY8BJkQGKpd84yY8xW5GqAEnNVuvokwSzODdHiZ61hvoMvo1qtMGnATFE5yHjXWBWzmEF26WMj34GPhlp/+TsjQGY0qbzHet9VE4RFMKjhez8GkCwtd4icIBtp1tp0tCjffBTrCYngkVHkkp0AOQ5rq57datjIIW1XswWAM+8wbDQEb4F1BeBeQId5wbmyXGbNGLPaqMgowE1Azy9SABShtYscwAQV9TNMip2g7P0sY4BM8Vw9XEREF6nq0yOuBUS1dhE5U98fPF+bMXKWvglktRnfoNoqmVQGJgfUP1SJCpAptGpok3V2I02HNtkAZFiQgxB9NF0EczMw4CtSgBxNoFXJDA3yhkLb5wxENFRA7pU0APn3FM9jfJ0CspkDgCtz9SQzQKOSGYKIGpanOKOQyuAM2rsZwFFgYIwZgFlKQ/qiBy0zabDUVXjJRztMCoDZzn6HpUHRygQVgEOcXmjVAeYYA4vHkPyA7akiTPGgYlGMzQ+1qwBNH9FSgDcYFGupY6g/cXJqOAGQKbSrDaxvUORd0/IA7Qq8rAAtsh5LjYLWFnzOLgeQLE3XQFDyI5+jG8jLMO0BWvXc18aH8Bh1SSU6NyXvXahv2g36vj1dE1Utdz6ere1uDN6tmrhkuDjTKuZv150pDPLsG0i8eEWAX3SM+5+0uiXCDIhRL4XE+X0UzXIdWKoeLyigL3UYcOoLz3Vj3B+e8qCIUa+NkyJ79qQiu4bWzzJK89YDB7pfG9f00kT7mpHxL57txSSQYAPxAC+oT/YePJ6gTzxW9MBeEhWj4E/yx0XZGfWC8UJqhejmjYp0a7nlDBycC3Ux6iV1P+pRBIV8qjc6ihYvBh+FnkhGERw25kQZfGJxja2IF4MP1QSCEuGgSC2FQZtBj6eg9aViHn+AoAjOmlGqKQxa5CwOg5f097QIDosnGk3qyxloUs8OWWVFEZwRvF3XdbUlDJIyX7GOonhMIOp2GVzUdfElAH6Gi/0ABk8h1NXxWObl2zyZxoD9rJsCYzTcO/JY5jcVdDoNQBfKfCPBSrD51IloR/ZwtJoaVP1d5H6IxWFNQInzFNhW4H5NBdA/VxnpBMUgA2OYZGG3D+TG64EIxaT6gunesN7pQ8n1nV0goiERDIKBZ6eD70T/0F1Ip4BOB/DG6LN3hZ/7qo/XxQwEulNi1Itp3drw4YLDGS8o6b5gjCJG8SuV/w4RDfcmpR+AUpcBDTUZjSKortiAUAT1hG6B+WXdzaXhq+PLEvSFfgy8BzHpIcl7MdGyqWUMuOzdUBPWR+esx6/cU3VVrj21VzMsDevVifveYa5PD+VMVQ10WuQTqqo7+nRh1tdU2+Mm0KNSXSj2a6V9rJE8E1hkb3Xte0yffqKYwcJcwwfi+niyz/VrSIqxof4BYlbVn/6ALei1sTbWxtpYG/9L4z/4zZARth6V1gAAAABJRU5ErkJggg=="); }
 .logo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--cov-a) 20%, var(--cov-b) 80%); -webkit-mask: var(--logo-mask) center / 100% 100% no-repeat; mask: var(--logo-mask) center / 100% 100% no-repeat; }
 .mbrand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.mbrand .logo { width: 30px; height: 30px; border-radius: 8px; }
+.mbrand .logo { width: 30px; height: 30px; border-radius: var(--r-sm); }
 .mbrand span, .brand-name { font: 700 15px/1.1 var(--display); background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .title { font: 700 30px/1.1 var(--display); margin: 6px 0 10px; letter-spacing: -.01em; }
@@ -167,15 +210,15 @@ body.ready #splash { opacity: 0; pointer-events: none; }
 
 @media (min-width: 880px) {
   #app { grid-template-columns: 248px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "rail main" "player player"; }
-  .rail { border-top: 0; border-right: 1px solid var(--bar-edge); padding: 22px 14px; background: var(--bar-side); gap: 22px; overflow: auto; }
+  .rail { border-top: 0; border-right: 1px solid var(--bar-edge); box-shadow: 12px 0 40px rgba(var(--shade-rgb), .16); padding: 22px 14px; background: var(--bar-side); gap: 22px; overflow: auto; }
   .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
-  .brand-mark { width: 44px; height: 44px; border-radius: 12px; }
+  .brand-mark { width: 44px; height: 44px; border-radius: var(--r-md); }
   .brand-name { font-size: 18px; }
   .nav { display: flex; flex-direction: column; gap: 2px; }
-  .nav a, .nav a.wide { display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 12px; font-size: 16px; position: relative; }
-  .nav a:hover { background: rgba(255, 255, 255, .05); color: var(--text); }
+  .nav a, .nav a.wide { display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: var(--r-md); font-size: 16px; position: relative; }
+  .nav a:hover { background: rgba(var(--lift-rgb), .05); color: var(--text); }
   .nav a[aria-current="page"] { background: rgba(var(--cyan-rgb), .08); }
-  .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--neon); }
+  .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 3px; border-radius: var(--r-pill); background: var(--neon); }
   .rail-foot { display: block; margin-top: auto; font-size: 13px; color: var(--text2); padding: 0 8px; }
   .mbrand { display: none; }
   .main { padding: 30px 36px 36px; }
@@ -183,31 +226,31 @@ body.ready #splash { opacity: 0; pointer-events: none; }
 }
 
 /* ---------- buttons and fields ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid transparent; background: linear-gradient(var(--navy), var(--navy)) padding-box, var(--neon) border-box; font: 700 15px/1 var(--display); color: var(--text); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: var(--r-pill); border: 1.5px solid transparent; background: linear-gradient(var(--navy), var(--navy)) padding-box, var(--neon) border-box; font: 700 15px/1 var(--display); color: var(--text); }
 .btn.fill { background: var(--neon); color: var(--on-neon); }
 .btn.quiet { background: none; color: var(--text2); }
-.btn.danger { background: #ff7a9a; color: #2b0a16; }
+.btn.danger { background: var(--danger); color: var(--on-danger); }
 .btn.small { min-height: 36px; padding: 7px 14px; font-size: 14px; }
 .btn:active { transform: scale(.97); }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .ib { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--text2); flex: none; }
-.ib:hover { background: rgba(255, 255, 255, .07); color: var(--text); }
+.ib:hover { background: rgba(var(--lift-rgb), .07); color: var(--text); }
 .ib.on { color: var(--cyan); }
 .ib.like.on { color: var(--pink); }
-.ib.like.on svg { filter: drop-shadow(0 0 6px rgba(var(--pink-rgb), .55)); }
-.play-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--neon); color: var(--on-neon); display: grid; place-items: center; box-shadow: 0 0 18px rgba(var(--pink-rgb), .3); flex: none; }
-.play-btn.big { width: 68px; height: 68px; box-shadow: 0 0 30px rgba(var(--cyan-rgb), .35), 0 0 40px rgba(var(--pink-rgb), .25); }
-.field, .sel { width: 100%; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; }
+.ib.like.on svg { filter: drop-shadow(0 2px 8px rgba(var(--pink-rgb), .5)); }
+.play-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--neon); color: var(--on-neon); display: grid; place-items: center; box-shadow: var(--glow); flex: none; }
+.play-btn.big { width: 68px; height: 68px; box-shadow: var(--glow-big); }
+.field, .sel { width: 100%; background: rgba(var(--lift-rgb), .06); border: 1px solid var(--line); border-radius: var(--r-md); padding: 11px 14px; }
 .field:focus, .sel:focus { border-color: var(--cyan); outline: none; }
 .field::placeholder { color: var(--text3); opacity: 1; }
-.sel { width: auto; border-radius: 999px; padding: 10px 14px; }
+.sel { width: auto; padding: 10px 14px; }
 textarea.field { min-height: 120px; resize: vertical; }
 .search { position: relative; flex: 1; min-width: 0; }
 .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text3); pointer-events: none; }
-.search .field { padding-left: 42px; border-radius: 999px; }
+.search .field { padding-left: 42px; }
 .tools { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
-.note { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); box-shadow: inset 3px 0 0 var(--pink); color: var(--text2); }
+.note { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); box-shadow: inset 3px 0 0 var(--pink), var(--shadow-1); color: var(--text2); }
 .note b { color: var(--text); }
 .note .btn { margin-top: 8px; }
 .hint { color: var(--text2); font-size: 14px; margin: 0; }
@@ -215,7 +258,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 .sec { margin-top: 24px; }
 
 /* ---------- song rows ---------- */
-.cover { flex: none; background: var(--cover-bg) center / cover no-repeat; border-radius: 10px; }
+.cover { flex: none; background: var(--cover-bg) center / cover no-repeat; border-radius: var(--r-md); }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; border-bottom: 1px solid var(--hair); content-visibility: auto; contain-intrinsic-size: auto 64px; }
 .row-play { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; padding: 8px 4px; min-height: 64px; width: 100%; }
 .row .cover { width: 48px; height: 48px; }
@@ -224,27 +267,27 @@ textarea.field { min-height: 120px; resize: vertical; }
 .row-title { font-weight: 600; }
 .row-sub { color: var(--text2); font-size: 14px; }
 .row.playing .row-title { color: var(--cyan); }
-.row.playing .cover { box-shadow: 0 0 0 2px var(--cyan), 0 0 14px rgba(var(--cyan-rgb), .45); }
+.row.playing .cover { box-shadow: 0 0 0 2px rgba(var(--cyan-rgb), .5), 0 10px 28px rgba(var(--cyan-rgb), .26); }
 .badge { color: var(--text3); display: grid; place-items: center; }
 .badge.ok { color: var(--cyan); }
 .row .badge { width: 44px; height: 44px; }
-.dur { display: none; color: var(--text3); font-size: 13px; font-variant-numeric: tabular-nums; padding-inline: 6px; }
+.dur { display: none; color: var(--text3); font-size: 13px; padding-inline: 6px; }
 @media (min-width: 600px) { .dur { display: block; } }
 .count { color: var(--text2); font-size: 14px; margin: 2px 0 4px; }
 
 .empty { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 34px 12px; }
-.empty img { width: 132px; height: 132px; border-radius: 30px; filter: drop-shadow(0 0 26px rgba(var(--pink-rgb), .28)); }
+.empty img { width: 132px; height: 132px; border-radius: var(--r-2xl); filter: drop-shadow(0 12px 36px rgba(var(--pink-rgb), .24)); }
 .empty h2 { font: 700 24px/1.2 var(--display); margin: 8px 0 0; }
 .empty p { color: var(--text2); max-width: 36ch; margin: 0; }
 .empty .actions { justify-content: center; margin-top: 8px; }
 
 .setting { display: grid; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--hair); }
 .setting h3 { font: 700 16px var(--display); margin: 0; }
-.meter-bar { height: 4px; background: rgba(255, 255, 255, .1); border-radius: 4px; overflow: hidden; margin: 6px 0; }
+.meter-bar { height: 4px; background: rgba(var(--lift-rgb), .1); border-radius: var(--r-pill); overflow: hidden; margin: 6px 0; }
 .meter-bar i { display: block; height: 100%; background: var(--neon); }
 
 /* ---------- player bar (phone: compact, desktop: full) ---------- */
-.player { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; background: var(--player-bg); border-top: 1px solid var(--bar-edge); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
+.player { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; background: var(--player-bg); border-top: 1px solid var(--bar-edge); box-shadow: var(--shadow-up); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
 .p-info { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; min-height: 52px; }
 .p-info .cover { width: 48px; height: 48px; }
 .p-title, .p-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -253,13 +296,13 @@ textarea.field { min-height: 120px; resize: vertical; }
 .p-center { display: contents; }
 .p-ctl { display: flex; align-items: center; gap: 2px; }
 .ring { position: relative; width: 54px; height: 54px; display: grid; place-items: center; flex: none; }
-.ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; filter: drop-shadow(0 0 5px rgba(var(--pink-rgb), .45)); }
+.ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; filter: drop-shadow(0 2px 8px rgba(var(--pink-rgb), .4)); }
 .ring .play-btn { width: 42px; height: 42px; box-shadow: none; }
 .p-seek, .p-right, .p-ctl .opt { display: none; }
 .seek { position: relative; height: 44px; }
 .pulse { width: 100%; height: 100%; display: block; }
 .seek-in { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.times { display: flex; justify-content: space-between; font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.times { display: flex; justify-content: space-between; font-size: 13px; color: var(--text2); }
 
 @media (min-width: 880px) {
   .player { grid-template-columns: minmax(220px, 1fr) minmax(360px, 1.5fr) minmax(180px, 1fr); padding: 10px 22px; gap: 22px; }
@@ -268,8 +311,8 @@ textarea.field { min-height: 120px; resize: vertical; }
   .p-ctl .opt { display: grid; }
   .ring { width: auto; height: auto; }
   .ring-svg { display: none; }
-  .ring .play-btn { width: 44px; height: 44px; box-shadow: 0 0 18px rgba(var(--pink-rgb), .3); }
-  .p-seek { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
+  .ring .play-btn { width: 44px; height: 44px; box-shadow: var(--glow); }
+  .p-seek { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; font-size: 12px; color: var(--text2); }
   .p-seek .seek { height: 40px; }
   .p-right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
   .p-right input[type="range"] { width: 100px; accent-color: var(--range); }
@@ -282,7 +325,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 .now-top-r { display: flex; align-items: center; }
 .now-label { font: 700 15px var(--display); color: var(--text2); }
 .now-main { display: grid; align-content: center; justify-items: center; gap: 18px; min-height: 0; padding: 8px 0; overflow: hidden; }
-.now-cover { width: max(110px, min(78vw, calc(100vh - 450px), 400px)); width: max(110px, min(78vw, calc(100dvh - 450px), 400px)); aspect-ratio: 1; height: auto; border-radius: 26px; box-shadow: 0 0 0 1.5px rgba(var(--cyan-rgb), .5), 0 18px 60px rgba(0, 0, 0, .45), 0 0 60px rgba(var(--pink-rgb), .18); }
+.now-cover { width: max(110px, min(78vw, calc(100vh - 450px), 400px)); width: max(110px, min(78vw, calc(100dvh - 450px), 400px)); aspect-ratio: 1; height: auto; border-radius: var(--r-2xl); box-shadow: var(--shadow-3), 0 0 60px rgba(var(--pink-rgb), .14); }
 .now-meta { text-align: center; max-width: 100%; width: min(520px, 100%); }
 .now-title { font: 700 24px/1.2 var(--display); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-artist { color: var(--text2); margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -290,7 +333,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 .now-bottom .seek { height: 84px; }
 .now-ctl { display: flex; justify-content: center; align-items: center; gap: 10px; }
 .now-queue { width: min(520px, 100%); overflow: auto; max-height: 100%; align-self: stretch; }
-.now-err { color: #ffb4c4; text-align: center; min-height: 1.4em; margin: 0; }
+.now-err { color: var(--danger-note); text-align: center; min-height: 1.4em; margin: 0; }
 .now-vol-hint { text-align: center; }
 
 /* volume: speaker, minus, slider, plus */
@@ -298,31 +341,31 @@ textarea.field { min-height: 120px; resize: vertical; }
 .volrow .vol-slider { flex: 1 1 0; width: 0; min-width: 0; height: 44px; margin: 0 6px; accent-color: var(--range); } /* no own width: the slider takes what is left, so the player also fits a 320 px phone */
 .volrow .ib { color: var(--text); }
 .volrow .ib:disabled { opacity: .35; }
-.vol-num { flex: none; width: 3.4em; text-align: right; font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.vol-num { flex: none; width: 3.4em; text-align: right; font-size: 13px; color: var(--text2); }
 .stage .volrow { max-width: 440px; }
 .vol-slot:empty { display: none; }
 .hint.awake:empty { display: none; }
 
 /* ---------- dialogs and toasts ---------- */
-.dlg { border: 0; padding: 0; background: var(--sheet); color: var(--text); width: min(520px, 100%); max-width: 100%; max-height: 86dvh; border-radius: 24px 24px 0 0; margin: auto auto 0; box-shadow: 0 -10px 50px rgba(0, 0, 0, .45), 0 0 0 1px var(--sheet-brd); }
+.dlg { border: 0; padding: 0; background: var(--sheet); color: var(--text); width: min(520px, 100%); max-width: 100%; max-height: 86dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; margin: auto auto 0; box-shadow: var(--shadow-3), 0 0 0 1px var(--sheet-brd); }
 .dlg::backdrop { background: var(--scrim); }
 .dlg-body { padding: 20px 18px calc(var(--safe-b) + 18px); overflow: auto; max-height: 86dvh; }
-@media (min-width: 600px) { .dlg { border-radius: 24px; margin: auto; } .dlg-body { padding: 24px; } }
+@media (min-width: 600px) { .dlg { border-radius: var(--r-xl); margin: auto; } .dlg-body { padding: 24px; } }
 .dlg-title { font: 700 20px/1.2 var(--display); margin: 0 0 4px; }
 .dlg-sub { color: var(--text2); margin: 0 0 12px; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .menu { display: grid; margin-top: 8px; }
 .menu-item { display: flex; align-items: center; gap: 14px; padding: 13px 6px; text-align: left; border-top: 1px solid var(--hair); color: var(--text); }
 .menu-item svg { color: var(--text2); flex: none; }
-.menu-item.danger, .menu-item.danger svg { color: #ff9bb0; }
+.menu-item.danger, .menu-item.danger svg { color: var(--danger-text); }
 .dlg .row-play { grid-template-columns: minmax(0, 1fr) auto; }
 /* Messages sit at the bottom of the page, just above the player and tab bar, so they never cover a title. */
 .toasts { grid-area: main; align-self: end; position: relative; z-index: 60; display: grid; justify-items: center; gap: 8px; pointer-events: none; padding: 0 12px 14px; }
 body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: calc(var(--safe-t) + 64px) 0 auto 0; padding-bottom: 0; }
-.toast { pointer-events: auto; display: flex; gap: 14px; align-items: center; background: var(--toast); border: 1px solid rgba(var(--cyan-rgb), .35); padding: 10px 16px; border-radius: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .4); max-width: min(92vw, 520px); }
+.toast { pointer-events: auto; display: flex; gap: 14px; align-items: center; background: var(--toast); border: 1px solid rgba(var(--cyan-rgb), .22); padding: 10px 16px; border-radius: var(--r-lg); box-shadow: var(--shadow-2); max-width: min(92vw, 520px); }
 .toast-act { font-weight: 700; color: var(--cyan); }
 
-.drop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(var(--ink-rgb), .88); font: 700 26px var(--display); color: var(--cyan); border: 3px dashed var(--cyan); margin: 14px; border-radius: 28px; pointer-events: none; }
+.drop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(var(--ink-rgb), .88); font: 700 26px var(--display); color: var(--cyan); border: 3px dashed var(--cyan); margin: 14px; border-radius: var(--r-2xl); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- Home and Library (like a streaming app) ---------- */
@@ -338,24 +381,25 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
 .page .row { border-bottom: 0; }
 .cards { gap: 14px; padding-block: 4px 6px; scroll-snap-type: x proximity; }
 .card { flex: 0 0 150px; display: grid; align-content: start; gap: 8px; scroll-snap-align: start; min-width: 0; }
-.art { position: relative; width: 150px; height: 150px; border-radius: 18px; overflow: hidden; background: var(--cover-bg); display: grid; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); }
+.art { position: relative; width: 150px; height: 150px; border-radius: var(--r-lg); overflow: hidden; background: var(--cover-bg); display: grid; box-shadow: var(--shadow-2); }
 .art.quad { grid-template: 1fr 1fr / 1fr 1fr; }
 .art .cover { width: 100%; height: 100%; border-radius: 0; }
 .card-name { font: 700 15px/1.25 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-sub { color: var(--text2); font-size: 13px; margin-top: -4px; }
-@media (hover: hover) { .pager, .cards { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; } .pager::-webkit-scrollbar, .cards::-webkit-scrollbar { display: block; height: 8px; } .pager::-webkit-scrollbar-thumb, .cards::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 8px; } }
+@media (hover: hover) { .pager, .cards { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; } .pager::-webkit-scrollbar, .cards::-webkit-scrollbar { display: block; height: 8px; } .pager::-webkit-scrollbar-thumb, .cards::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--r-pill); } }
 @media (min-width: 880px) { .pager, .cards { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; } .page { flex-basis: 380px; } }
 
+/* Cards: the room round the icon badge (border 1 + padding 11 = 12) is the radius of the card (24) minus the radius of the badge (12), so both curves line up. */
 .tiles { display: grid; gap: 10px; margin: 8px 0 4px; }
-.tile { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 12px 14px 12px 12px; border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-brd); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.tile { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 11px 13px 11px 11px; border-radius: var(--r-xl); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
 .tile:hover { background: var(--panel-hi); }
 .tile:active { transform: scale(.99); }
-.tile .ico { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--on-neon); background: var(--neon); }
+.tile .ico { width: 56px; height: 56px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--on-neon); background: var(--neon); }
 .tile.recent .ico { background: var(--ico-1); }
 .tile.liked .ico { background: var(--ico-2); }
-.tile.flat { padding-block: 8px; background: none; border-color: transparent; }
-.tile.flat:hover { background: rgba(255, 255, 255, .05); }
-.tile.flat .ico { width: 48px; height: 48px; border-radius: 14px; background: rgba(255, 255, 255, .07); color: var(--cyan); }
+.tile.flat { padding-block: 7px; background: none; border-color: transparent; box-shadow: none; }
+.tile.flat:hover { background: rgba(var(--lift-rgb), .05); }
+.tile.flat .ico { width: 48px; height: 48px; background: rgba(var(--lift-rgb), .07); color: var(--cyan); }
 .tile-text { display: grid; min-width: 0; }
 .tile-title { font: 700 17px/1.25 var(--display); }
 .tile-sub { color: var(--text2); font-size: 14px; }
@@ -370,10 +414,10 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
 .online-intro { margin: 0 0 12px; }
 .stage { display: grid; gap: 10px; margin: 14px 0 4px; max-width: 720px; }
 .stage:empty { display: none; }
-.oframe { display: block; width: 100%; border: 0; border-radius: 16px; background: #000; }
+.oframe { display: block; width: 100%; border: 0; border-radius: var(--r-lg); background: var(--cover-bg); }
 .oframe.youtube { aspect-ratio: 16 / 9; }
 .stage-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.stage-card { display: grid; gap: 8px; padding: 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--panel-brd); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.stage-card { display: grid; gap: 8px; padding: 16px; border-radius: var(--r-lg); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
 .stage-card h2 { font: 700 18px/1.25 var(--display); margin: 0; }
 .stage-card p { margin: 0; color: var(--text2); }
 .olink { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
@@ -384,15 +428,15 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
 /* ---------- listening: "Total Time Listened" and "Your Most Played Songs" (Home) ---------- */
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .listen { margin-top: 22px; }
-.stat { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 16px 12px 12px; border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-brd); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
-.stat .ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--on-neon); background: var(--ico-1); }
+.stat { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; padding: 11px 15px 11px 11px; border-radius: var(--r-xl); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.stat .ico { width: 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--on-neon); background: var(--ico-1); }
 .stat-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .stat-label { color: var(--text2); font-size: 14px; }
-.stat-val { font: 700 24px/1.15 var(--display); background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.stat-secs { color: var(--text3); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stat-val { font: 700 24px/1.15 var(--display); background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
+.stat-secs { color: var(--text3); font-size: 14px; white-space: nowrap; }
 .stat-note { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--text3); font-size: 13px; }
 .eq { display: none; align-items: flex-end; gap: 2px; width: 14px; height: 12px; }
-.eq i { display: block; width: 3px; height: 35%; border-radius: 2px; background: var(--cyan); }
+.eq i { display: block; width: 3px; height: 35%; border-radius: var(--r-pill); background: var(--cyan); }
 .stat.live .eq { display: inline-flex; }
 .stat.live .stat-note { color: var(--cyan); }
 .stat.live .eq i { animation: eq 0.9s ease-in-out infinite; }
@@ -401,10 +445,9 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
 @keyframes eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
 .top5 { list-style: none; margin: 0; padding: 0; }
 .row.ranked { grid-template-columns: 34px minmax(0, 1fr) auto auto auto; }
-.rank { font: 700 20px/1 var(--display); color: var(--text3); text-align: center; font-variant-numeric: tabular-nums; }
+.rank { font: 700 20px/1 var(--display); color: var(--text3); text-align: center; }
 .top5 li:first-child .rank { font-size: 26px; background: linear-gradient(180deg, var(--cyan) 15%, var(--pink) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .row.ranked .dur { display: block; text-align: right; color: var(--cyan); font-weight: 600; white-space: nowrap; padding-inline: 8px; }
-.row.ranked .dur-t { font-variant-numeric: tabular-nums; }
 .row.rise { animation: rise 2.2s ease-out; }
 @keyframes rise { 0% { background: rgba(var(--cyan-rgb), .24); } 100% { background: rgba(var(--cyan-rgb), 0); } }
 .top5-foot { margin-top: 6px; }
@@ -413,18 +456,99 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
 /* ---------- theme picker (Settings): each choice is drawn with its own theme's colors ---------- */
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 12px; margin-top: 4px; }
 .theme { position: relative; display: grid; align-content: start; gap: 1px; cursor: pointer; min-width: 0; }
-.sw-wrap { display: block; padding: 3px; margin-bottom: 5px; border: 2px solid transparent; border-radius: 20px; }
+/* the frame of the chosen preview: 16 round, 2 of border and 2 of room, so the preview inside it has 16 - 4 = 12 */
+.sw-wrap { display: block; padding: 2px; margin-bottom: 5px; border: 2px solid transparent; border-radius: var(--r-lg); }
 .theme input:checked + .sw-wrap { border-color: var(--cyan); }
 .theme input:focus-visible + .sw-wrap { outline: 2px solid var(--text); outline-offset: 2px; }
 .theme:active .sw-wrap { transform: scale(.98); }
-.swatch { position: relative; display: block; height: 76px; border-radius: 15px; overflow: hidden; background-color: var(--ink); background-image: var(--bg-img); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
-.sw-card { position: absolute; left: 10px; top: 10px; right: 46px; height: 32px; padding: 0 9px; border-radius: 10px; display: grid; align-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--panel-brd); }
-.sw-line { display: block; height: 4px; width: 72%; border-radius: 2px; background: var(--text); }
+.swatch { position: relative; display: block; height: 76px; border-radius: var(--r-md); overflow: hidden; background-color: var(--ink); background-image: var(--bg-img); box-shadow: inset 0 0 0 1px rgba(var(--lift-rgb), .08), 0 8px 22px rgba(var(--shade-rgb), .24); }
+.sw-card { position: absolute; left: 10px; top: 10px; right: 46px; height: 32px; padding: 0 9px; border-radius: var(--r-sm); display: grid; align-content: center; gap: 4px; background: var(--panel); border: 1px solid var(--panel-brd); }
+.sw-line { display: block; height: 4px; width: 72%; border-radius: var(--r-pill); background: var(--text); }
 .sw-line.short { width: 44%; background: var(--text2); }
 .sw-dot { position: absolute; right: 10px; top: 10px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--neon); color: var(--on-neon); }
 .sw-dot svg { display: none; }
 .theme input:checked + .sw-wrap .sw-dot svg { display: block; }
-.sw-bar { position: absolute; left: 10px; right: 10px; bottom: 11px; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.sw-bar::before { content: ""; position: absolute; inset: 0 58% 0 0; border-radius: 3px; background: var(--neon); }
+.sw-bar { position: absolute; left: 10px; right: 10px; bottom: 11px; height: 5px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.sw-bar::before { content: ""; position: absolute; inset: 0 58% 0 0; border-radius: var(--r-pill); background: var(--neon); }
 .theme-name { font: 700 15px/1.25 var(--display); }
 .theme-note { color: var(--text2); font-size: 13px; line-height: 1.3; }
+
+/* ---------- Performance layout (the party deck) ----------
+   Settings > Performance layout turns it on (js/layout.js puts data-layout="performance" on <html>). Nothing in this part has a color of its own: every color,
+   border and shadow is a token of the active theme, so it follows every theme the moment the theme changes. What it adds: quick actions and an "Up next" queue on
+   Home, a queue column on a wide PC screen, and a player at the bottom with all the controls (on a phone too). The clean layout is everything above this line. */
+
+/* the Off / On switch in Settings: a pill with two sides, the chosen one filled with the accent and a check mark, the other an empty circle */
+.seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); justify-self: start; }
+.seg-opt { display: block; cursor: pointer; }
+.seg-face { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 104px; min-height: 44px; padding: 0 18px; border-radius: var(--r-pill); color: var(--text2); font: 700 15px/1 var(--display); }
+.seg-ic { display: grid; place-items: center; }
+.seg-on { display: none; }
+.seg-opt:hover .seg-face { color: var(--text); }
+.seg-opt:active .seg-face { transform: scale(.98); }
+.seg-opt input:checked + .seg-face { background: var(--neon); color: var(--on-neon); box-shadow: var(--glow); }
+.seg-opt input:checked + .seg-face .seg-on { display: grid; }
+.seg-opt input:checked + .seg-face .seg-off { display: none; }
+.seg-opt input:focus-visible + .seg-face { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* quick actions (Home) */
+.quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 600px) { .quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.qa { display: grid; align-content: start; gap: 12px; width: 100%; min-width: 0; text-align: left; padding: 11px 13px 13px 11px; border-radius: var(--r-xl); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.qa:hover { background: var(--panel-hi); }
+.qa:active { transform: scale(.98); }
+.qa .ico { width: 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--on-neon); background: var(--neon); }
+.qa.shuffle .ico { background: var(--ico-1); }
+.qa.liked .ico { background: var(--ico-2); }
+.qa.recent .ico { background: var(--ico-3); }
+.qa-text { display: grid; gap: 1px; min-width: 0; padding-inline: 2px; }
+.qa-title { font: 700 16px/1.25 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-sub { color: var(--text2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "Up next": on Home (every screen size) and as a column on a wide PC screen. Room 11 + border 1 = 12 = 24 (card) - 12 (row). */
+.uq-h { font: 700 20px/1.2 var(--display); margin: 0 0 4px; padding-inline: 6px; }
+.uq-label { color: var(--text3); font-size: 13px; margin: 10px 0 4px; padding-inline: 6px; }
+.uq-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 4px; padding-inline: 6px; }
+.uq-label-row .uq-label { margin: 0; padding: 0; }
+.uq-count { color: var(--text3); font-size: 13px; }
+.uq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.uq-row { border-radius: var(--r-md); }
+.uq-row:hover { background: rgba(var(--lift-rgb), .05); }
+.uq-row.playing { background: rgba(var(--cyan-rgb), .07); } /* a light tint: a stronger one makes the cherry red and the neon blue of the playing song too hard to read */
+.uq-play { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 4px; border-radius: var(--r-md); }
+.uq-cover { width: 40px; height: 40px; border-radius: var(--r-sm); }
+.uq-text { display: grid; min-width: 0; }
+.uq-title, .uq-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uq-title { font-weight: 600; font-size: 15px; }
+.uq-sub { color: var(--text2); font-size: 13px; }
+.uq-row.playing .uq-title { color: var(--cyan); }
+.uq-dur { color: var(--text2); font-size: 13px; padding-inline: 4px; }
+.uq .hint { padding-inline: 6px; margin-top: 6px; }
+.home-queue { margin-top: 20px; padding: 11px; border-radius: var(--r-xl); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+.queue-panel { display: none; }
+
+/* a wide PC screen: the queue is a third column, next to the page */
+@media (min-width: 1180px) {
+  [data-layout="performance"] #app { grid-template-columns: 248px minmax(0, 1fr) 320px; grid-template-areas: "rail main queue" "player player player"; }
+  [data-layout="performance"] .queue-panel { display: block; grid-area: queue; align-self: start; max-height: calc(100% - 48px); overflow-y: auto; margin: 30px 24px 18px 0; padding: 11px; border-radius: var(--r-xl); background: var(--panel); border: 1px solid var(--panel-brd); box-shadow: var(--shadow-1); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+  [data-layout="performance"] .home-queue { display: none; }
+}
+
+/* the player at the bottom with every control: on a phone it grows into three rows (song, wave, buttons); on a PC it gets more room */
+@media (max-width: 879px) {
+  [data-layout="performance"] .player { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "info right" "seek seek" "ctl ctl"; row-gap: 2px; padding: 10px 12px 6px; }
+  [data-layout="performance"] .p-info { grid-area: info; }
+  [data-layout="performance"] .p-right { display: flex; grid-area: right; align-items: center; }
+  [data-layout="performance"] .p-right > svg, [data-layout="performance"] .p-right > input[type="range"] { display: none; } /* the volume is on the full-screen player: phones have buttons for it */
+  [data-layout="performance"] .p-seek { display: grid; grid-area: seek; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12px; color: var(--text2); }
+  [data-layout="performance"] .p-seek .seek { height: 36px; }
+  [data-layout="performance"] .p-ctl { grid-area: ctl; justify-content: center; gap: 10px; }
+  [data-layout="performance"] .p-ctl .opt { display: grid; }
+  [data-layout="performance"] .ring { width: auto; height: auto; }
+  [data-layout="performance"] .ring-svg { display: none; }
+  [data-layout="performance"] .ring .play-btn { width: 52px; height: 52px; box-shadow: var(--glow); }
+}
+@media (min-width: 880px) {
+  [data-layout="performance"] .player { padding: 14px 24px; }
+  [data-layout="performance"] .ring .play-btn { width: 52px; height: 52px; }
+}

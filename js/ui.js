@@ -21,6 +21,11 @@ export function h(tag, attrs, ...kids) {
   return el;
 }
 
+// ---------- icons: ONE set ----------
+// Every icon in the app (side rail, tab bar, Settings, quick actions, song rows, menus, the player bar) comes from this table and is drawn by
+// icon() below: the same 24 x 24 grid, the same outline (2 units wide, round ends, round corners) in the color of the text around it
+// (currentColor). A few icons (play, pause, next, previous, a liked heart) are also filled with that color; their outline is the same one.
+// Nothing else is used as an icon: no pictures, no letters, no emoji.
 const ICONS = {
   songs: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
@@ -28,7 +33,7 @@ const ICONS = {
   sliders: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
   plus: 'M12 5v14M5 12h14',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  more: 'M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   down: 'M12 3v12M7 11l5 5 5-5M5 21h14',
   check: 'M20 6 9 17l-5-5',
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
@@ -58,34 +63,31 @@ const ICONS = {
   listplus: 'M3 6h13M3 12h9M3 18h9M18 14v6M15 17h6',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   right: 'M9 6l6 6-6 6',
-};
-const FILLED = {
-  play: 'M7.5 4.8v14.4a1 1 0 0 0 1.5.86l11.4-7.2a1 1 0 0 0 0-1.72L9 3.94a1 1 0 0 0-1.5.86z',
-  pause: 'M6.5 4h3.5v16H6.5zM14 4h3.5v16H14z',
-  next: 'M5.5 5.2v13.6a.8.8 0 0 0 1.25.66l9.2-6.8a.8.8 0 0 0 0-1.32l-9.2-6.8a.8.8 0 0 0-1.25.66zM18 5h2.5v14H18z',
-  prev: 'M18.5 5.2v13.6a.8.8 0 0 1-1.25.66l-9.2-6.8a.8.8 0 0 1 0-1.32l9.2-6.8a.8.8 0 0 1 1.25.66zM6 5H3.5v14H6z',
+  circle: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+  // the filled ones: the outline is drawn like every other icon, and the inside is filled
+  play: 'M8 5l11 7-11 7z',
+  pause: 'M8 5h2v14H8zM14 5h2v14h-2z',
+  next: 'M6 5l10 7-10 7zM19 5v14',
+  prev: 'M18 5 8 12l10 7zM5 5v14',
   heartfill: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
 };
+const FILLED = new Set(['play', 'pause', 'next', 'prev', 'heartfill']);
 
 export function icon(name, size = 22) {
   const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('class', 'ic'); // css/app.css sets the one stroke width of every icon (--icon-stroke)
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('width', size);
   s.setAttribute('height', size);
+  s.setAttribute('fill', FILLED.has(name) ? 'currentColor' : 'none');
+  s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', '2');
+  s.setAttribute('stroke-linecap', 'round');
+  s.setAttribute('stroke-linejoin', 'round');
   s.setAttribute('aria-hidden', 'true');
   s.setAttribute('focusable', 'false');
   const p = document.createElementNS(NS, 'path');
-  if (FILLED[name]) {
-    p.setAttribute('d', FILLED[name]);
-    p.setAttribute('fill', 'currentColor');
-  } else {
-    p.setAttribute('d', ICONS[name] || '');
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', 'currentColor');
-    p.setAttribute('stroke-width', name === 'more' ? '3.4' : '2');
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
-  }
+  p.setAttribute('d', ICONS[name] || '');
   s.append(p);
   return s;
 }

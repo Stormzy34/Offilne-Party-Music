@@ -24,6 +24,8 @@
       var ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
       var bar = document.querySelector('meta[name="theme-color"]');
       if (bar && ink) bar.setAttribute('content', ink);
+      // The same for the layout (Settings > Performance layout): only the saved word "performance" turns the party deck on.
+      if (localStorage.getItem('opm.layout') === 'performance') document.documentElement.setAttribute('data-layout', 'performance');
     } catch (e) {}
   </script>
 </head>

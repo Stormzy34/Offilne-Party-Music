@@ -4,6 +4,7 @@ import { h, icon, toast, menu, modal, ask, confirmBox } from './ui.js';
 import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, keepStorage, isFull } from './store.js';
 import { addNext, addEnd } from './player.js';
 import { isLiked, toggleLike } from './likes.js';
+import { plural, fmtCount } from './util.js';
 
 /** A message that stays on screen until close() is called. */
 export function busy(text) {
@@ -28,11 +29,11 @@ export function pickFiles(folder = false) {
 export async function addFilesFlow(files) {
   const b = busy('Adding songs');
   try {
-    const r = await addFiles(files, (i, n) => b.set(`Adding songs ${Math.min(i + 1, n)} of ${n}`));
+    const r = await addFiles(files, (i, n) => b.set(`Adding songs ${fmtCount(Math.min(i + 1, n))} of ${fmtCount(n)}`));
     b.close();
-    let msg = r.added ? `Added ${r.added} song${r.added === 1 ? '' : 's'}` : r.duplicates ? 'Those songs are already here' : 'No songs added';
-    if (r.skipped) msg += `, ${r.skipped} not music`;
-    if (r.failed) msg += `, ${r.failed} could not be read`;
+    let msg = r.added ? `Added ${plural(r.added, 'song')}` : r.duplicates ? 'Those songs are already here' : 'No songs added';
+    if (r.skipped) msg += `, ${fmtCount(r.skipped)} not music`;
+    if (r.failed) msg += `, ${fmtCount(r.failed)} could not be read`;
     toast(msg);
     keepStorage();
   } catch (e) {
