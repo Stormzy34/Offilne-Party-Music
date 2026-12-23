@@ -2,7 +2,7 @@
 // refresh() is called whenever the data changes, so a screen never has to be rebuilt from scratch.
 
 import { h, icon, cover, toast, menu, ask, confirmBox } from './ui.js';
-import { state, songs, info, playlistById, newPlaylist, patchPlaylist, deletePlaylist, storageInfo, keepStorage, wipeAll } from './store.js';
+import { state, songs, info, playlistById, newPlaylist, patchPlaylist, deletePlaylist, reorderPlaylist, storageInfo, keepStorage, wipeAll } from './store.js';
 import { currentId, playIds } from './player.js';
 import { fmtTime, fmtBytes, fmtCount, plural, norm, debounce, collator } from './util.js';
 import { songMenu, pickFiles } from './flows.js';
@@ -12,6 +12,8 @@ import { isIOS, isStandalone, canPrompt, promptInstall, fromFile } from './insta
 import { ICON_BIG } from './assets.js';
 import { THEMES, currentTheme, setTheme } from './theme.js';
 import { LAYOUTS, currentLayout, setLayout } from './layout.js';
+import { isPicked, isSelecting, tagRow } from './select.js';
+import { sortable } from './reorder.js';
 
 export const fine = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 export { plural };
@@ -20,14 +22,19 @@ export { plural };
 export const playlistSub = (ids) => `${plural(ids.length, 'song')} • ${fmtTime(ids.reduce((sum, id) => sum + (info(id)?.d || 0), 0))}`;
 export const note = (...kids) => h('div', { class: 'note' }, h('div', null, kids));
 
-/** One song: cover, title, artist, a check mark (saved on this device) and a menu. */
-export function songRow(id, { ids, ctx, rank, listen } = {}) {
+/**
+ * One song: a circle for selecting (only drawn while you select many songs), cover, title, artist, a check mark (saved on this device) and a menu.
+ * grip: true in a playlist that has 2 or more songs: the handle at the end of the row to drag the song to another place (js/reorder.js).
+ */
+export function songRow(id, { ids, ctx, rank, listen, grip } = {}) {
   const t = info(id);
   if (!t) return null;
   const playing = currentId() === id;
-  return h(
+  const picked = isPicked(id);
+  const row = h(
     'div',
-    { class: 'row' + (playing ? ' playing' : '') + (rank ? ' ranked' : ''), 'data-id': id },
+    { class: 'row' + (playing ? ' playing' : '') + (rank ? ' ranked' : '') + (picked ? ' picked' : '') + (grip ? ' sortable' : ''), 'data-id': id },
+    h('button', { type: 'button', class: 'pick', role: 'checkbox', 'aria-checked': picked ? 'true' : 'false', 'aria-label': 'Select ' + t.title }, h('span', { class: 'pick-dot' }, icon('check', 18))),
     // In the "Most played" list: the place (1 to 5) in front, and the time listened where the length of the song usually is.
     rank ? h('span', { class: 'rank', 'aria-hidden': 'true', text: String(rank) }) : null,
     h(
@@ -40,8 +47,11 @@ export function songRow(id, { ids, ctx, rank, listen } = {}) {
       ? h('span', { class: 'dur', title: 'Time you listened to this song' }, h('span', { class: 'sr', text: 'Listened ' }), h('span', { class: 'dur-t', text: listen }))
       : h('span', { class: 'dur', text: t.d ? fmtTime(t.d) : '' }),
     h('span', { class: 'badge ok', role: 'img', title: 'Saved on this device. Plays with no internet.', 'aria-label': 'Saved on this device' }, icon('saved', 24)),
-    h('button', { type: 'button', class: 'ib', 'aria-label': 'More options for ' + t.title, onclick: () => songMenu(id, ctx) }, icon('more', 20))
+    h('button', { type: 'button', class: 'ib', 'aria-label': 'More options for ' + t.title, onclick: () => songMenu(id, ctx) }, icon('more', 20)),
+    grip ? h('button', { type: 'button', class: 'ib grip', 'aria-label': 'Move ' + t.title, title: 'Drag to move this song. With the keyboard, press the up or down arrow.' }, icon('grip', 22)) : null
   );
+  tagRow(row, ids || [id]);
+  return row;
 }
 
 // Long lists show the first 400 songs and a button for more, so a slow phone stays quick.
@@ -118,7 +128,7 @@ export function viewSongs() {
   search.addEventListener('input', debounce(() => ((query = search.value), (shown = STEP), fill()), 120));
   sort.addEventListener('change', () => ((sortBy = sort.value), (shown = STEP), fill()));
   fill();
-  return { title: 'Offline songs', back: '#/library', actions: addButtons(), body: h('div', null, ios, tools, count, listBox), refresh: fill };
+  return { title: 'Offline songs', back: '#/library', actions: addButtons(), body: h('div', null, ios, tools, count, listBox), refresh: fill, selectable: true };
 }
 
 // ---------- Playlists ----------
@@ -197,16 +207,33 @@ export function viewPlaylist(id) {
     return { title: '', actions: [], body: h('div'), refresh() {} };
   }
   const box = h('div');
+  const said = h('p', { class: 'sr', role: 'status' }); // tells a keyboard user where a song went
   let shown = STEP;
   const ids = () => (playlistById(id)?.ids || []).filter((x) => info(x));
+  // Dragging a song to another place: only here, in a playlist you made (js/reorder.js). The new order is saved at the drop.
+  // The screen does not redraw its rows while a song is being dragged; it catches up when the song has settled.
+  let late = false;
+  let refocus = null;
+  const sorter = sortable(box, {
+    canStart: () => !isSelecting(),
+    onMove: (order, how) => {
+      if (how) (refocus = how.id), (said.textContent = how.said);
+      reorderPlaylist(id, [...order, ...ids().slice(shown)]); // the songs below "Show more" are not drawn, and they stay where they are
+    },
+    onIdle: () => late && ((late = false), fill()),
+  });
   function fill() {
     const p = playlistById(id);
     if (!p) return void (location.hash = '#/library');
     const list = ids();
     const parts = [h('p', { class: 'count', text: playlistSub(list) })];
-    if (list.length) parts.push(...list.slice(0, shown).map((x) => songRow(x, { ids: list, ctx: { playlistId: id } })), ...moreButton(list.length, shown, () => ((shown += STEP), fill())));
+    if (list.length) parts.push(...list.slice(0, shown).map((x) => songRow(x, { ids: list, ctx: { playlistId: id }, grip: list.length > 1 })), ...moreButton(list.length, shown, () => ((shown += STEP), fill())));
     else parts.push(h('p', { class: 'hint', text: 'This playlist is empty. Use the song menu to add songs.' }));
     box.replaceChildren(...parts);
+    if (refocus) {
+      box.querySelector(`.row[data-id="${CSS.escape(refocus)}"] .grip`)?.focus();
+      refocus = null;
+    }
   }
   fill();
   return {
@@ -218,8 +245,9 @@ export function viewPlaylist(id) {
       h('button', { type: 'button', class: 'btn small', onclick: () => ids().length && playIds(ids(), undefined, { shuffle: true }) }, icon('shuffle', 18), 'Shuffle'),
       h('button', { type: 'button', class: 'ib', 'aria-label': 'Playlist options', onclick: () => playlistMenu(id) }, icon('more', 20)),
     ],
-    body: box,
-    refresh: fill,
+    body: h('div', null, box, said),
+    refresh: () => (sorter.busy() ? (late = true) : fill()),
+    selectable: true,
   };
 }
 

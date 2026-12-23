@@ -315,7 +315,8 @@ textarea.field { min-height: 120px; resize: vertical; }
   .p-seek { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; font-size: 12px; color: var(--text2); }
   .p-seek .seek { height: 40px; }
   .p-right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
-  .p-right input[type="range"] { width: 100px; accent-color: var(--range); }
+  .p-right input[type="range"] { width: 100px; min-width: 32px; accent-color: var(--range); } /* the heart and Add to a playlist come first: on a narrow bar the slider gives way, the buttons never do */
+  .p-right > svg { flex: none; }
 }
 
 /* ---------- now playing ---------- */
@@ -552,3 +553,66 @@ body:has(.now:not([hidden])) .toasts { position: fixed; grid-area: auto; inset: 
   [data-layout="performance"] .player { padding: 14px 24px; }
   [data-layout="performance"] .ring .play-btn { width: 52px; height: 52px; }
 }
+
+/* ---------- selecting many songs ----------
+   js/select.js keeps the selection and draws the two bars; js/views.js (songRow) gives every row its circle. While you select, <html data-select> is set:
+   the circle shows in front of each song, the song menu and the drag handle wait, the top bar (cancel, how many are selected, Select all) covers the title,
+   and the bar with the 3 actions takes the place of the tab bar (phone) or floats above the player (PC). Every color here is a token of the active theme. */
+.row[data-id] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* a long press picks a song: it must not select its text */
+.pick { display: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.pick-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--text3); color: var(--on-neon); }
+.pick:hover .pick-dot { border-color: var(--text); }
+.pick-dot svg { visibility: hidden; }
+.row.picked .pick-dot { background: var(--neon); background-origin: border-box; border-color: transparent; }
+.row.picked .pick-dot svg { visibility: visible; }
+html[data-select] .row[data-id] { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+html[data-select] .row[data-id].ranked { grid-template-columns: 44px 34px minmax(0, 1fr) auto auto; }
+html[data-select] .row[data-id] .pick { display: grid; }
+html[data-select] .row[data-id] > .ib { display: none; } /* the song menu and the drag handle wait until you are done selecting */
+html[data-select] .row.picked { background: rgba(var(--cyan-rgb), .1); border-radius: var(--r-md); border-bottom-color: transparent; }
+html[data-select] .row.picked:not(.ranked) .dur { color: var(--text2); } /* the quiet gray of the length is too faint on the tint of a picked row */
+@media (max-width: 599px) { html[data-select] .row[data-id].ranked { grid-template-columns: 44px 30px minmax(0, 1fr) auto; } }
+
+/* the top bar */
+html[data-select] .main > header { visibility: hidden; } /* the bar covers it (its room stays, so nothing jumps) */
+.selbar { position: fixed; z-index: 12; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: calc(var(--safe-t) + 60px); padding: var(--safe-t) 14px 0 8px; background: var(--bar); border-bottom: 1px solid var(--bar-edge); box-shadow: var(--shadow-2); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
+.selbar-x { color: var(--text); }
+.selbar-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 18px/1.2 var(--display); }
+
+/* the bar with the 3 things you can do: on a phone it is where the tab bar is (the tab bar waits), edge to edge, with the same safe area under it */
+.selact { grid-area: rail; z-index: 12; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px 6px calc(var(--safe-b) + 6px); background: var(--bar); border-top: 1px solid var(--bar-edge); box-shadow: var(--shadow-up); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
+.selact-b { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 60px; padding: 8px 4px 6px; border-radius: var(--r-md); color: var(--text); font: 600 12px/1.2 var(--body); text-align: center; }
+.selact-b svg { color: var(--cyan); }
+.selact-b span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; }
+.selact-b:hover { background: rgba(var(--lift-rgb), .06); }
+.selact-b:active { transform: scale(.97); }
+.selact-b.danger, .selact-b.danger svg { color: var(--danger-text); }
+.selact-b:disabled { opacity: .4; pointer-events: none; }
+@media (max-width: 879px) { html[data-select] .rail { display: none; } }
+/* a PC: the top bar starts after the side rail, and the 3 actions float above the player as one soft pill */
+@media (min-width: 880px) {
+  .selbar { left: 248px; }
+  .selact { grid-area: main; align-self: end; justify-self: center; width: min(560px, calc(100% - 48px)); margin-bottom: 18px; padding: 6px; border: 1px solid var(--sheet-brd); border-radius: var(--r-xl); background: var(--sheet); box-shadow: var(--shadow-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .selact-b { font-size: 13px; }
+  html[data-select] .main { padding-bottom: 110px; } /* the last song can scroll up above the pill */
+  html[data-select] .toasts { padding-bottom: 98px; }
+}
+@media (min-width: 1180px) { [data-layout="performance"] .selbar { right: 320px; } } /* the queue column on the right stays free */
+
+/* ---------- moving a song inside a playlist ----------
+   Only the rows of a playlist have the handle (js/views.js, viewPlaylist; js/reorder.js does the dragging). The handle is the only part with touch-action: none,
+   so a finger anywhere else on a row still scrolls the page. The lifted song and the slot use the theme's tokens only. */
+.row.sortable { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
+@media (max-width: 599px) { .row.sortable .badge { width: 28px; } } /* a narrow phone: the handle needs the room (the check mark is not a button) */
+.grip { color: var(--text3); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.grip:hover, .grip:focus-visible { color: var(--text); }
+.sorting { position: relative; }
+.sorting, .sorting * { cursor: grabbing !important; }
+.sorting .row { content-visibility: visible; transition: transform .16s ease; } /* every song is drawn for real while one is dragged, and the others slide aside */
+.sorting.still .row { transition: none !important; }
+.row.drag { position: relative; z-index: 3; margin-inline: -8px; padding-inline: 8px; border-radius: var(--r-md); border-bottom-color: transparent; transition: none; will-change: transform;
+  background: linear-gradient(rgba(var(--cyan-rgb), .1), rgba(var(--cyan-rgb), .1)), var(--sheet); box-shadow: var(--shadow-2), 0 0 0 1px rgba(var(--cyan-rgb), .32); }
+.row.drag .grip { color: var(--cyan); }
+.row.drag .dur { color: var(--text2); }
+.row.drag.land { transition: transform .17s ease, box-shadow .17s ease; box-shadow: 0 0 0 0 transparent; }
+.drop-slot { position: absolute; left: -8px; right: -8px; border-radius: var(--r-md); border: 1.5px dashed rgba(var(--cyan-rgb), .5); background: rgba(var(--cyan-rgb), .07); pointer-events: none; transition: top .16s ease; }

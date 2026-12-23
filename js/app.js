@@ -12,11 +12,12 @@ import * as H from './views-home.js';
 import * as O from './online.js';
 import { loadLists, isLiked, toggleLike } from './likes.js';
 import { loadStats, startTracking } from './stats.js';
-import { addFilesFlow } from './flows.js';
+import { addFilesFlow, pickPlaylist } from './flows.js';
 import { initInstall, fromFile } from './install.js';
 import { initTheme } from './theme.js';
 import { initLayout, onLayout, isPerformance } from './layout.js';
 import { queueBlock } from './deck.js';
+import { selbar, selact, selectBtn, watchView } from './select.js';
 
 // The saved color theme and layout (standard or performance) go on the page first, before any screen or seek wave is drawn.
 initTheme();
@@ -32,6 +33,7 @@ const title = h('h1', { class: 'title', id: 'title' });
 const actions = h('div', { class: 'top-actions' });
 const back = h('a', { class: 'btn small quiet', hidden: true }, icon('back', 18), 'Back');
 const view = h('div', { id: 'view' });
+watchView(view); // selecting many songs (js/select.js) follows whatever the screen draws
 const meter = h('div', { class: 'rail-foot' });
 
 const rail = h(
@@ -78,6 +80,10 @@ const pArtist = h('div', { class: 'p-artist' });
 const ring = ringSvg();
 const bLike = btn('heart', 'Like this song', () => toggleLike(currentId()), 'ib like');
 const nLike = btn('heart', 'Like this song', () => toggleLike(currentId()), 'ib like');
+// "Add to a playlist", right next to the heart: the player bar (PC, and phone with the Performance layout) and the full-screen player. Same menu as the song menu.
+const addToList = () => currentId() && pickPlaylist([currentId()]);
+const bAdd = btn('listplus', 'Add to a playlist', addToList);
+const nAdd = btn('listplus', 'Add to a playlist', addToList);
 const tCur = h('span', { text: '0:00' });
 const tDur = h('span', { text: '0:00' });
 const bShuffle = btn('shuffle', 'Shuffle', () => player.toggleShuffle(), 'ib opt');
@@ -92,7 +98,7 @@ const $player = h(
   { class: 'player', hidden: true, 'aria-label': 'Player' },
   h('button', { type: 'button', class: 'p-info', 'aria-label': 'Open the player', onclick: () => openNow(false) }, h('div', { class: 'cover' }), h('div', null, pTitle, pArtist)),
   h('div', { class: 'p-center' }, h('div', { class: 'p-ctl' }, bShuffle, bPrev, h('span', { class: 'ring' }, ring, bPlay), bNext, bRepeat), h('div', { class: 'p-seek' }, tCur, seekA.wrap, tDur)),
-  h('div', { class: 'p-right' }, bLike, icon('vol', 20), vol, btn('queue', 'Show the queue', () => openNow(true)))
+  h('div', { class: 'p-right' }, bLike, bAdd, icon('vol', 20), vol, btn('queue', 'Show the queue', () => openNow(true)))
 );
 
 const nTitle = h('h2', { class: 'now-title' });
@@ -114,7 +120,7 @@ let showQueue = false;
 const $now = h(
   'div',
   { class: 'now', hidden: true, role: 'dialog', 'aria-label': 'Now playing' },
-  h('div', { class: 'now-top' }, nClose, h('span', { class: 'now-label', text: 'Now playing' }), h('div', { class: 'now-top-r' }, nLike, btn('queue', 'Show or hide the queue', () => ((showQueue = !showQueue), paintNowMain())))),
+  h('div', { class: 'now-top' }, nClose, h('span', { class: 'now-label', text: 'Now playing' }), h('div', { class: 'now-top-r' }, nLike, nAdd, btn('queue', 'Show or hide the queue', () => ((showQueue = !showQueue), paintNowMain())))),
   nMain,
   h(
     'div',
@@ -243,7 +249,7 @@ function go() {
   title.textContent = v.title;
   back.hidden = !v.back;
   if (v.back) back.href = v.back;
-  actions.replaceChildren(...v.actions);
+  actions.replaceChildren(...v.actions, ...(v.selectable ? [selectBtn] : [])); // the small "Select" button (PC) is on every screen that lists songs
   view.replaceChildren(v.body);
   main.scrollTop = 0;
   for (const a of rail.querySelectorAll('[data-nav]')) {
@@ -361,7 +367,7 @@ function registerSW() {
 // ---------- start ----------
 
 async function boot() {
-  $app.replaceChildren(rail, main, $queue, $player, $now, h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' }));
+  $app.replaceChildren(rail, main, $queue, $player, $now, selbar, selact, h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' }));
   try {
     await loadAll();
   } catch (e) {

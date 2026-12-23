@@ -63,6 +63,7 @@ const ICONS = {
   listplus: 'M3 6h13M3 12h9M3 18h9M18 14v6M15 17h6',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   right: 'M9 6l6 6-6 6',
+  grip: 'M9 5m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 5m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M9 12m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 12m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M9 19m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 19m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0',
   circle: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   // the filled ones: the outline is drawn like every other icon, and the inside is filled
   play: 'M8 5l11 7-11 7z',

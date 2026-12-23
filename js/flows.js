@@ -1,7 +1,7 @@
 // Things you do from the screens: add songs from this device, the song menu, and the playlist picker.
 
 import { h, icon, toast, menu, modal, ask, confirmBox } from './ui.js';
-import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, keepStorage, isFull } from './store.js';
+import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, playlistById, keepStorage, isFull } from './store.js';
 import { addNext, addEnd } from './player.js';
 import { isLiked, toggleLike } from './likes.js';
 import { plural, fmtCount } from './util.js';
@@ -42,47 +42,47 @@ export async function addFilesFlow(files) {
   }
 }
 
-export function pickPlaylist(ids) {
-  return modal('menu', (close) => [
-    h('h2', { class: 'dlg-title', text: 'Add to a playlist' }),
-    h(
-      'div',
-      { class: 'menu' },
+const NEW_LIST = Symbol('new playlist');
+
+/** Does this playlist already hold every one of these songs? Then there is nothing to add to it. */
+const holdsAll = (p, ids) => ((have) => ids.every((id) => have.has(id)))(new Set(p.ids));
+
+/**
+ * "Add to a playlist" for one song (the song menu, the player) or for many (selecting songs): the playlists you made, and "New playlist".
+ * A playlist that already holds ALL of the songs is left out, because nothing could be added to it. When you have playlists but every one of them
+ * holds the songs already, a short message says so (and "New playlist" is still there).
+ * Resolves with { name, added } once the songs are in a playlist, or null when nothing was added (closed, or the name was not given).
+ */
+export async function pickPlaylist(ids) {
+  ids = [...new Set(ids)];
+  const choice = await modal('menu', (close) => {
+    const open = state.playlists.filter((p) => !holdsAll(p, ids));
+    const full = state.playlists.length > 0 && !open.length;
+    return [
+      h('h2', { class: 'dlg-title', text: 'Add to a playlist' }),
+      full ? h('p', { class: 'dlg-sub all-in', role: 'status', text: ids.length === 1 ? 'This song is already in all your playlists.' : 'These songs are already in all your playlists.' }) : null,
       h(
-        'button',
-        {
-          type: 'button',
-          class: 'menu-item',
-          onclick: async () => {
-            close();
-            const name = await ask('New playlist', { ok: 'Create', placeholder: 'Playlist name' });
-            if (name) {
-              newPlaylist(name, ids);
-              toast(`Added to "${name}"`);
-            }
-          },
-        },
-        icon('plus', 20),
-        h('span', { text: 'New playlist' })
+        'div',
+        { class: 'menu' },
+        h('button', { type: 'button', class: 'menu-item', onclick: () => close(NEW_LIST) }, icon('plus', 20), h('span', { text: 'New playlist' })),
+        open.map((p) => h('button', { type: 'button', class: 'menu-item', 'data-playlist': p.id, onclick: () => close(p.id) }, icon('list', 20), h('span', { text: p.name })))
       ),
-      state.playlists.map((p) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'menu-item',
-            onclick: () => {
-              close();
-              addToPlaylist(p.id, ids);
-              toast(`Added to "${p.name}"`);
-            },
-          },
-          icon('list', 20),
-          h('span', { text: p.name })
-        )
-      )
-    ),
-  ]);
+    ];
+  });
+  if (!choice) return null;
+  const said = (n, name) => toast(!n ? `Already in "${name}"` : ids.length === 1 ? `Added to "${name}"` : `Added ${plural(n, 'song')} to "${name}"`);
+  if (choice === NEW_LIST) {
+    const name = await ask('New playlist', { ok: 'Create', placeholder: 'Playlist name' });
+    if (!name) return null;
+    const made = newPlaylist(name, ids);
+    said(made.ids.length, made.name);
+    return { name: made.name, added: made.ids.length };
+  }
+  const p = playlistById(choice);
+  if (!p) return null; // the playlist was deleted while the list was open
+  const added = addToPlaylist(p.id, ids);
+  said(added, p.name);
+  return { name: p.name, added };
 }
 
 export function songMenu(id, ctx = {}) {

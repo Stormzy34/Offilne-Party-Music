@@ -156,6 +156,7 @@ export function viewHome() {
     title: 'Home',
     actions: [gearLink()],
     body: h('div', null, tools, body),
+    selectable: true,
     refresh: (w) => {
       base(w);
       if (withStats) stats.update(w); // the minutes and the top 5 move while a song plays
@@ -239,6 +240,7 @@ function listView({ title, getIds, emptyTitle, emptyText, redo }) {
     ],
     body: box,
     refresh: refresher(fill, box, redo),
+    selectable: true,
   };
 }
 

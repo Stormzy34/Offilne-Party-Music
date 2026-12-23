@@ -232,6 +232,38 @@ export function addToPlaylist(id, ids) {
   return p.ids.length - before;
 }
 
+
+/**
+ * Puts the songs of a playlist in a new order and saves it at once (the same "playlists" record as every other playlist change).
+ * `order` holds the songs you see on the screen, in the order you want. A song that is still in the playlist but is not on this device any more
+ * (so you do not see it) keeps its own place: the songs you see only trade places with each other. A song is never lost or doubled.
+ * Returns false when nothing moved.
+ */
+export function reorderPlaylist(id, order) {
+  const p = playlistById(id);
+  if (!p) return false;
+  const have = new Set(p.ids);
+  const want = order.filter((x) => have.has(x)); // (a song that a very old version put in twice stays twice)
+  const wanted = new Set(want);
+  const places = [];
+  p.ids.forEach((x, i) => wanted.has(x) && places.push(i));
+  let next;
+  if (places.length === want.length) {
+    next = p.ids.slice();
+    places.forEach((at, k) => (next[at] = want[k]));
+  } else {
+    // the screen and the playlist do not agree (the playlist changed while you dragged): every song stays as often as it is in the playlist, the ones you ordered first
+    const left = new Map();
+    for (const x of p.ids) left.set(x, (left.get(x) || 0) + 1);
+    next = [];
+    for (const x of [...want, ...p.ids]) if (left.get(x) > 0) (next.push(x), left.set(x, left.get(x) - 1));
+  }
+  if (next.length === p.ids.length && next.every((x, i) => x === p.ids[i])) return false;
+  p.ids = next;
+  persistPlaylists();
+  return true;
+}
+
 export function removeFromPlaylist(id, songId) {
   const p = playlistById(id);
   if (!p) return;

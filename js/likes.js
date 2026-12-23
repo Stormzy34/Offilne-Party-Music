@@ -35,6 +35,20 @@ export function toggleLike(id) {
   return likes.has(id);
 }
 
+/**
+ * Likes many songs at once (the "Add to liked songs" button of selecting many songs). Songs that are already liked are skipped.
+ * The new likes are added so that they show in the same order as the list they came from (the newest like is on top, as always).
+ * One save and one message to the screens for all of them. Returns how many songs were newly liked.
+ */
+export function likeMany(ids) {
+  const fresh = [...new Set(ids)].filter((id) => typeof id === 'string' && id && !likes.has(id));
+  if (!fresh.length) return 0;
+  for (const id of fresh.reverse()) likes.add(id);
+  db.kvSet('likes', [...likes]).catch(console.error);
+  emit('likes');
+  return fresh.length;
+}
+
 export const recentIds = () => recent.slice();
 
 export function notePlayed(id) {
