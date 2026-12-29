@@ -1,11 +1,11 @@
 // The screens. Each view returns { title, actions, body, refresh, back?, getTitle? }.
 // refresh() is called whenever the data changes, so a screen never has to be rebuilt from scratch.
 
-import { h, icon, cover, toast, menu, ask, confirmBox } from './ui.js';
-import { state, songs, info, playlistById, newPlaylist, patchPlaylist, deletePlaylist, reorderPlaylist, storageInfo, keepStorage, wipeAll } from './store.js';
+import { h, icon, cover, photoCover, playlistArt, toast, menu, ask, confirmBox } from './ui.js';
+import { state, songs, info, playlistById, newPlaylist, patchPlaylist, deletePlaylist, reorderPlaylist, setPlaylistCover, storageInfo, keepStorage, wipeAll } from './store.js';
 import { currentId, playIds } from './player.js';
 import { fmtTime, fmtBytes, fmtCount, plural, norm, debounce, collator } from './util.js';
-import { songMenu, pickFiles } from './flows.js';
+import { songMenu, pickFiles, askNewPlaylist, choosePlaylistPhoto, photoItems, NO_ROOM } from './flows.js';
 import { resetLists } from './likes.js';
 import { resetStats } from './stats.js';
 import { isIOS, isStandalone, canPrompt, promptInstall, fromFile } from './install.js';
@@ -144,6 +144,7 @@ export function playlistMenu(id) {
   if (!p) return;
   return menu(p.name, playlistSub(p.ids.filter((x) => info(x))), [
     { label: 'Rename', icon: 'edit', run: () => renamePlaylist(id) },
+    ...photoItems(p),
     {
       label: 'Delete playlist',
       icon: 'trash',
@@ -159,8 +160,11 @@ export function playlistMenu(id) {
 }
 
 export async function newPlaylistFlow() {
-  const name = await ask('New playlist', { ok: 'Create', placeholder: 'Playlist name' });
-  if (name) location.hash = '#/playlist/' + newPlaylist(name).id;
+  const wish = await askNewPlaylist();
+  if (!wish) return;
+  const made = newPlaylist(wish.name);
+  location.hash = '#/playlist/' + made.id;
+  if (wish.photo && !(await setPlaylistCover(made.id, wish.photo))) toast(NO_ROOM);
 }
 
 /** One row per playlist you made: cover, name, how many songs, and a menu. */
@@ -170,7 +174,7 @@ export function playlistRows() {
     return h(
       'div',
       { class: 'row' },
-      h('a', { class: 'row-play', href: '#/playlist/' + p.id }, cover(info(ids[0]) || { id: p.id }), h('div', { class: 'row-text' }, h('div', { class: 'row-title', text: p.name }), h('div', { class: 'row-sub', text: playlistSub(ids) }))),
+      h('a', { class: 'row-play', href: '#/playlist/' + p.id }, p.cover ? photoCover(p.cover) : cover(info(ids[0]) || { id: p.id }), h('div', { class: 'row-text' }, h('div', { class: 'row-title', text: p.name }), h('div', { class: 'row-sub', text: playlistSub(ids) }))),
       h('button', { type: 'button', class: 'ib', 'aria-label': 'Options for ' + p.name, onclick: () => playlistMenu(p.id) }, icon('more', 20))
     );
   });
@@ -222,10 +226,25 @@ export function viewPlaylist(id) {
     },
     onIdle: () => late && ((late = false), fill()),
   });
+  // The picture at the top: your own photo, or else the covers of the songs. Tap it to add, change or remove your photo.
+  const coverBtn = h('button', { type: 'button', class: 'pl-cover', onclick: () => tapCover() });
+  let drawn = '';
+  function paintCover(p, list) {
+    coverBtn.setAttribute('aria-label', p.cover ? 'Change the playlist photo' : 'Add a photo to the playlist');
+    const art = playlistArt(list, p.id, p.cover);
+    // only a new picture is put in, so it does not blink while songs play
+    if (art.outerHTML !== drawn) (drawn = art.outerHTML), coverBtn.replaceChildren(art, h('span', { class: 'pl-badge', 'aria-hidden': 'true' }, icon('image', 18)));
+  }
+  function tapCover() {
+    const p = playlistById(id);
+    if (p?.cover) menu(p.name, '', photoItems(p));
+    else if (p) choosePlaylistPhoto(id);
+  }
   function fill() {
     const p = playlistById(id);
     if (!p) return void (location.hash = '#/library');
     const list = ids();
+    paintCover(p, list);
     const parts = [h('p', { class: 'count', text: playlistSub(list) })];
     if (list.length) parts.push(...list.slice(0, shown).map((x) => songRow(x, { ids: list, ctx: { playlistId: id }, grip: list.length > 1 })), ...moreButton(list.length, shown, () => ((shown += STEP), fill())));
     else parts.push(h('p', { class: 'hint', text: 'This playlist is empty. Use the song menu to add songs.' }));
@@ -245,7 +264,7 @@ export function viewPlaylist(id) {
       h('button', { type: 'button', class: 'btn small', onclick: () => ids().length && playIds(ids(), undefined, { shuffle: true }) }, icon('shuffle', 18), 'Shuffle'),
       h('button', { type: 'button', class: 'ib', 'aria-label': 'Playlist options', onclick: () => playlistMenu(id) }, icon('more', 20)),
     ],
-    body: h('div', null, box, said),
+    body: h('div', null, h('div', { class: 'pl-head' }, coverBtn), box, said),
     refresh: () => (sorter.busy() ? (late = true) : fill()),
     selectable: true,
   };

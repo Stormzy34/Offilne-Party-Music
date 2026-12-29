@@ -1,7 +1,7 @@
 // Small UI helpers: element builder, icons, cover art, toasts and dialogs.
 // Text from files is always added with textContent, never as HTML.
 
-import { state } from './store.js';
+import { state, info } from './store.js';
 import { coverKeyOf, cyrb53 } from './util.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -63,6 +63,7 @@ const ICONS = {
   listplus: 'M3 6h13M3 12h9M3 18h9M18 14v6M15 17h6',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   right: 'M9 6l6 6-6 6',
+  image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21',
   grip: 'M9 5m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 5m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M9 12m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 12m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M9 19m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0M15 19m-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0',
   circle: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   // the filled ones: the outline is drawn like every other icon, and the inside is filled
@@ -168,6 +169,33 @@ export function cover(rec, cls = '') {
   const d = h('div', { class: 'cover ' + cls, role: 'img', 'aria-label': rec?.album ? `Cover of ${rec.album}` : 'Cover' });
   d.style.backgroundImage = coverCss(rec);
   return d;
+}
+
+/** Your own photo, drawn like a cover (css/app.css: it fills the rounded square and is cropped, never stretched). */
+export const photoCover = (data) => h('img', { class: 'cover pl-photo', src: data, alt: '', draggable: 'false', decoding: 'sync' });
+
+/** The square picture of a playlist: your own photo if you gave it one; else four different covers when there are that many, else one cover. */
+export function playlistArt(ids, fallbackId, photo) {
+  const box = h('div', { class: 'art' });
+  if (photo) {
+    box.append(photoCover(photo));
+    return box;
+  }
+  const recs = ids.map((id) => info(id)).filter(Boolean);
+  const seen = new Set();
+  const distinct = [];
+  for (const t of recs) {
+    const k = t.coverKey || coverKeyOf(t);
+    if (k && state.covers.has(k) && !seen.has(k)) {
+      seen.add(k);
+      distinct.push(t);
+    }
+  }
+  if (distinct.length >= 4) {
+    box.classList.add('quad');
+    box.append(...distinct.slice(0, 4).map((t) => cover(t)));
+  } else box.append(cover(distinct[0] || recs[0] || { id: fallbackId }));
+  return box;
 }
 
 // ---------- toast and dialogs ----------

@@ -8,7 +8,7 @@ import { makeTrackId, coverKeyOf, isAudioName, mimeFor, uid } from './util.js';
 export const state = {
   tracks: new Map(), // id -> record of a song stored on this device
   covers: new Map(), // coverKey -> small JPEG data URL
-  playlists: [], //     { id, name, ids: [], made }
+  playlists: [], //     { id, name, ids: [], made, cover? }  (cover: your own photo, a small JPEG data URL)
   settings: {},
   ready: false,
 };
@@ -198,8 +198,10 @@ export async function removeSongs(ids) {
 // ---------- playlists ----------
 
 const persistPlaylists = () => {
-  db.kvSet('playlists', state.playlists).catch(console.error);
+  const saved = db.kvSet('playlists', state.playlists);
+  saved.catch(console.error);
   emit('playlists');
+  return saved; // (only a photo waits for this: it is the one thing big enough to meet a full device)
 };
 
 export const playlistById = (id) => state.playlists.find((p) => p.id === id);
@@ -216,6 +218,26 @@ export function patchPlaylist(id, patch) {
   if (!p) return;
   Object.assign(p, patch);
   persistPlaylists();
+}
+
+/**
+ * Puts your own photo on a playlist ('' takes it off). It is kept on the playlist itself, so it is saved, kept offline and deleted with it.
+ * Gives back false when this device has no room left, and then the playlist keeps the picture it had.
+ */
+export async function setPlaylistCover(id, data) {
+  const p = playlistById(id);
+  if (!p) return false;
+  const before = p.cover;
+  const put = (value) => (value ? (p.cover = value) : delete p.cover);
+  put(data);
+  try {
+    await persistPlaylists();
+    return true;
+  } catch {
+    put(before);
+    emit('playlists');
+    return false;
+  }
 }
 
 export function deletePlaylist(id) {

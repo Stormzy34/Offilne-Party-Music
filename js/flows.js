@@ -1,7 +1,7 @@
-// Things you do from the screens: add songs from this device, the song menu, and the playlist picker.
+// Things you do from the screens: add songs from this device, the song menu, the playlist picker, and your own photo for a playlist.
 
-import { h, icon, toast, menu, modal, ask, confirmBox } from './ui.js';
-import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, playlistById, keepStorage, isFull } from './store.js';
+import { h, icon, cover, photoCover, toast, menu, modal, confirmBox } from './ui.js';
+import { state, info, addFiles, removeSongs, newPlaylist, addToPlaylist, removeFromPlaylist, playlistById, setPlaylistCover, keepStorage, isFull } from './store.js';
 import { addNext, addEnd } from './player.js';
 import { isLiked, toggleLike } from './likes.js';
 import { plural, fmtCount } from './util.js';
@@ -42,6 +42,132 @@ export async function addFilesFlow(files) {
   }
 }
 
+// ---------- your own photo for a playlist ----------
+
+export const NO_ROOM = 'This device is full. The photo was not saved.';
+const BAD_PHOTO = 'That photo could not be opened. Try a JPG or PNG photo.';
+
+/** A square piece of a picture, drawn at `size` pixels. `fill` shows through the see-through parts of a picture. */
+function square(src, x, y, side, size, fill) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (fill) {
+    g.fillStyle = fill;
+    g.fillRect(0, 0, size, size);
+  }
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, x, y, side, side, 0, 0, size, size);
+  return c;
+}
+
+/** A photo of yours as a small square JPEG (the middle of it, at most 600 px), so it takes little room and works offline. '' if it cannot be opened. */
+export async function photoToCover(file, max = 600) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => ((img.onload = resolve), (img.onerror = reject), (img.src = url)));
+    let side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) return '';
+    const size = Math.min(max, side);
+    let pic = img;
+    let x = (img.naturalWidth - side) / 2;
+    let y = (img.naturalHeight - side) / 2;
+    while (side > size * 2) {
+      // a big photo is halved first: one big step down looks rough
+      const half = Math.round(side / 2);
+      pic = square(pic, x, y, side, half);
+      side = half;
+      x = y = 0;
+    }
+    const behind = getComputedStyle(document.documentElement).getPropertyValue('--cover-bg').trim() || '#1e2352';
+    const data = square(pic, x, y, side, size, behind).toDataURL('image/jpeg', 0.84);
+    return data.startsWith('data:image/jpeg') ? data : '';
+  } catch {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Opens the photo picker of the phone or the PC. done(data) gets the small picture, or '' when the file is not a picture this device can open. */
+function pickPhoto(done, host = document.body) {
+  const inp = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  inp.addEventListener('change', async () => {
+    const file = inp.files[0];
+    inp.remove();
+    if (file) done(await photoToCover(file));
+  });
+  inp.addEventListener('cancel', (e) => (e.stopPropagation(), inp.remove()));
+  host.append(inp);
+  inp.click();
+}
+
+/** Picks a photo for a playlist you already have. */
+export function choosePlaylistPhoto(id) {
+  pickPhoto(async (data) => {
+    if (!playlistById(id)) return; // the playlist was deleted while the picker was open
+    if (!data) return toast(BAD_PHOTO);
+    toast((await setPlaylistCover(id, data)) ? 'Photo saved' : NO_ROOM);
+  });
+}
+
+export async function removePlaylistPhoto(id) {
+  const before = playlistById(id)?.cover;
+  if (!before) return;
+  await setPlaylistCover(id, '');
+  toast('Photo removed', { action: 'Undo', onAction: () => setPlaylistCover(id, before) });
+}
+
+/** The choices about the photo of a playlist, for its menus. */
+export const photoItems = (p) => [
+  { label: p.cover ? 'Change photo' : 'Add photo', icon: 'image', run: () => choosePlaylistPhoto(p.id) },
+  p.cover ? { label: 'Remove photo', icon: 'x', run: () => removePlaylistPhoto(p.id) } : null,
+];
+
+/** "New playlist": a name, and your own photo if you like. Resolves with { name, photo }, or null (closed, or no name). */
+export function askNewPlaylist() {
+  return modal('ask', (close) => {
+    let photo = '';
+    const input = h('input', { type: 'text', class: 'field', placeholder: 'Playlist name', 'aria-label': 'New playlist', maxlength: '80' });
+    const art = h('div', { class: 'pl-pick-art' });
+    const said = h('p', { class: 'hint pl-said', role: 'status' });
+    const got = (data) => {
+      said.textContent = data ? '' : BAD_PHOTO;
+      if (data) photo = data;
+      paint();
+    };
+    const choose = h('button', { type: 'button', class: 'btn small', onclick: () => pickPhoto(got, form) });
+    const remove = h('button', { type: 'button', class: 'btn small quiet', onclick: () => ((photo = ''), paint(), choose.focus()) }, 'Remove photo');
+    function paint() {
+      art.replaceChildren(photo ? photoCover(photo) : cover({ id: 'new playlist' }));
+      choose.replaceChildren(icon('image', 18), photo ? 'Change photo' : 'Choose photo');
+      remove.hidden = !photo;
+    }
+    const form = h(
+      'form',
+      {
+        onsubmit: (e) => {
+          e.preventDefault();
+          const name = input.value.trim();
+          if (!name && photo) return (said.textContent = 'Give your playlist a name.'), input.focus(); // the chosen photo is not thrown away
+          close(name ? { name, photo } : null);
+        },
+      },
+      h('h2', { class: 'dlg-title', text: 'New playlist' }),
+      h('div', { class: 'pl-pick' }, art, h('div', { class: 'pl-pick-btns' }, choose, remove)),
+      said,
+      input,
+      h('div', { class: 'dlg-actions' }, h('button', { type: 'button', class: 'btn quiet', onclick: () => close(null) }, 'Cancel'), h('button', { type: 'submit', class: 'btn fill' }, 'Create'))
+    );
+    paint();
+    setTimeout(() => input.focus(), 50);
+    return form;
+  });
+}
+
+// ---------- the playlist picker ----------
+
 const NEW_LIST = Symbol('new playlist');
 
 /** Does this playlist already hold every one of these songs? Then there is nothing to add to it. */
@@ -72,10 +198,11 @@ export async function pickPlaylist(ids) {
   if (!choice) return null;
   const said = (n, name) => toast(!n ? `Already in "${name}"` : ids.length === 1 ? `Added to "${name}"` : `Added ${plural(n, 'song')} to "${name}"`);
   if (choice === NEW_LIST) {
-    const name = await ask('New playlist', { ok: 'Create', placeholder: 'Playlist name' });
-    if (!name) return null;
-    const made = newPlaylist(name, ids);
+    const wish = await askNewPlaylist();
+    if (!wish) return null;
+    const made = newPlaylist(wish.name, ids);
     said(made.ids.length, made.name);
+    if (wish.photo && !(await setPlaylistCover(made.id, wish.photo))) toast(NO_ROOM);
     return { name: made.name, added: made.ids.length };
   }
   const p = playlistById(choice);

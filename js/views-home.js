@@ -1,11 +1,11 @@
 // Home and Library: the two main screens, built like a streaming app.
 // Songs saved on this device play with no internet. Nothing here needs a connection.
 
-import { h, icon, cover, menu } from './ui.js';
+import { h, icon, menu, playlistArt } from './ui.js';
 import { state, songs, info } from './store.js';
 import { currentId, playIds } from './player.js';
 import { recentIds, likedIds } from './likes.js';
-import { fmtBytes, norm, coverKeyOf, debounce } from './util.js';
+import { fmtBytes, norm, debounce } from './util.js';
 import { songRow, emptyState, plural, playlistSub, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
 import { isPerformance } from './layout.js';
 import { quickActions, queueBlock } from './deck.js';
@@ -41,28 +41,8 @@ const chunk = (a, n) => {
 
 const secHead = (title, linkText, href) => h('div', { class: 'sec-h' }, h('h2', { text: title }), href && linkText ? h('a', { href, text: linkText }) : null);
 
-/** Square picture for a playlist: four different covers when there are that many, else one cover. */
-function art(ids, fallbackId) {
-  const recs = ids.map((id) => info(id)).filter(Boolean);
-  const seen = new Set();
-  const distinct = [];
-  for (const t of recs) {
-    const k = t.coverKey || coverKeyOf(t);
-    if (k && state.covers.has(k) && !seen.has(k)) {
-      seen.add(k);
-      distinct.push(t);
-    }
-  }
-  const box = h('div', { class: 'art' });
-  if (distinct.length >= 4) {
-    box.classList.add('quad');
-    box.append(...distinct.slice(0, 4).map((t) => cover(t)));
-  } else box.append(cover(distinct[0] || recs[0] || { id: fallbackId }));
-  return box;
-}
-
-function card(href, ids, name, sub, fallbackId) {
-  return h('a', { class: 'card', href }, art(ids, fallbackId), h('div', { class: 'card-name', text: name }), h('div', { class: 'card-sub', text: sub }));
+function card(href, ids, name, sub, fallbackId, photo) {
+  return h('a', { class: 'card', href }, playlistArt(ids, fallbackId, photo), h('div', { class: 'card-name', text: name }), h('div', { class: 'card-sub', text: sub }));
 }
 
 /** Rows in columns of three that you swipe sideways, like the quick picks of a streaming app. */
@@ -141,7 +121,7 @@ export function viewHome() {
     if (mine.length) {
       parts.push(
         secHead('Your playlists', 'See all', '#/library'),
-        h('div', { class: 'cards' }, mine.slice(0, 12).map((p) => card('#/playlist/' + p.id, p.ids, p.name, playlistSub(p.ids.filter((x) => info(x))), p.id)))
+        h('div', { class: 'cards' }, mine.slice(0, 12).map((p) => card('#/playlist/' + p.id, p.ids, p.name, playlistSub(p.ids.filter((x) => info(x))), p.id, p.cover)))
       );
     }
     body.replaceChildren(...parts.filter(Boolean));
