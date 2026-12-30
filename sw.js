@@ -2,7 +2,7 @@
 // It only keeps the app itself (pages, styles, scripts, fonts, icons) so the app opens with no internet.
 // Songs are not stored here; they live in the app's own database (IndexedDB).
 // __BUILD__ is replaced when the zip is made with a fingerprint of the app files, so updates arrive by themselves.
-const BUILD = 'c7e709e5e4ae';
+const BUILD = 'c19ec5ce8abf';
 const CACHE = 'opm-app-' + BUILD;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -10,8 +10,8 @@ const FILES = [
   'js/util.js', 'js/db.js', 'js/tags.js', 'js/likes.js', 'js/online.js', 'js/online-link.js', 'js/volume.js', 'js/views-home.js', 'js/install.js', 'js/assets.js', 'js/stats-core.js', 'js/stats.js', 'js/views-stats.js', 'js/theme.js', 'js/layout.js', 'js/deck.js', 'js/select.js', 'js/reorder.js',
   'fonts/DMSans.woff', 'fonts/texgyreadventor-bold.otf',
   'fonts/OPMDigits-400.woff', 'fonts/OPMDigits-500.woff', 'fonts/OPMDigits-600.woff', 'fonts/OPMDigits-700.woff',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
-  'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/favicon.ico',
+  'icons/icon-192-v2.png', 'icons/icon-512-v2.png', 'icons/icon-512-maskable-v2.png',
+  'icons/apple-touch-icon-v2.png', 'icons/favicon-32-v2.png', 'icons/favicon-v2.ico',
 ];
 const SHELL = new Set(FILES.map((f) => new URL(f, self.location).pathname));
 const INDEX = new URL('index.html', self.location).pathname;
