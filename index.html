@@ -21,9 +21,16 @@
     try {
       var theme = localStorage.getItem('opm.theme');
       if (theme && /^[a-z-]{1,30}$/.test(theme)) document.documentElement.setAttribute('data-theme', theme);
-      var ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+      // While the start screen is up, the bar of the browser has its color (--sysbar). js/theme.js changes it back after that.
+      var flat = getComputedStyle(document.documentElement).getPropertyValue('--sysbar').trim();
       var bar = document.querySelector('meta[name="theme-color"]');
-      if (bar && ink) bar.setAttribute('content', ink);
+      if (bar && flat) bar.setAttribute('content', flat);
+      // The start screen of an Android phone puts the logo in the middle of the whole screen. This page is shorter (status bar, button bar),
+      // so the logo of the start screen below is moved to the same spot and does not jump.
+      var bars = screen.height - innerHeight;
+      if (/Android/i.test(navigator.userAgent) && matchMedia('(display-mode: standalone)').matches && bars > 16 && bars < 160) {
+        document.documentElement.style.setProperty('--splash-shift', bars / 2 - 32 + 'px');
+      }
       // The same for the layout (Settings > Performance layout): only the saved word "performance" turns the party deck on.
       if (localStorage.getItem('opm.layout') === 'performance') document.documentElement.setAttribute('data-layout', 'performance');
     } catch (e) {}
@@ -31,7 +38,7 @@
 </head>
 <body>
   <div id="app"></div>
-  <div id="splash" aria-hidden="true"><img src="icons/icon-192-v2.png" width="96" height="96" alt=""></div>
+  <div id="splash" aria-hidden="true"><span class="splash-logo"><img src="icons/icon-512-maskable-v2.png" width="240" height="240" alt="" decoding="sync"></span></div>
   <noscript><p class="nojs">Offline Party Music needs JavaScript. Please turn it on and reload.</p></noscript>
   <!--file-note-->
   <script>

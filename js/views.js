@@ -12,6 +12,7 @@ import { isIOS, isStandalone, canPrompt, promptInstall, fromFile } from './insta
 import { ICON_BIG } from './assets.js';
 import { THEMES, currentTheme, setTheme } from './theme.js';
 import { LAYOUTS, currentLayout, setLayout } from './layout.js';
+import { SECTIONS, isShown, setShown } from './sections.js';
 import { isPicked, isSelecting, tagRow } from './select.js';
 import { sortable } from './reorder.js';
 
@@ -313,10 +314,23 @@ function layoutPicker() {
     group);
 }
 
+/** Small switches, under the layout switch: which parts Home shows. All are on until you switch one off (js/sections.js). */
+function homeSections() {
+  const row = ({ id, name, note }) =>
+    h('label', { class: 'mini-row' },
+      h('span', { class: 'mini-name' }, name, note ? h('span', { class: 'mini-note', text: note }) : null),
+      h('input', { class: 'sr', type: 'checkbox', role: 'switch', checked: isShown(id), onchange: (e) => setShown(id, e.target.checked) }),
+      h('span', { class: 'mini-sw', 'aria-hidden': 'true' }));
+  return h('div', { class: 'setting home-sections', role: 'group', 'aria-labelledby': 'home-sections-title' },
+    h('h4', { class: 'mini-h', id: 'home-sections-title', text: 'Show on Home' }),
+    SECTIONS.map(row));
+}
+
 export function viewSettings() {
   const box = h('div');
   const themes = themePicker();
   const layout = layoutPicker();
+  const onHome = homeSections();
   const storage = h('div', { class: 'setting' }, h('h3', { text: 'Storage' }), h('p', { class: 'hint', text: 'Checking...' }));
 
   async function fillStorage() {
@@ -355,7 +369,7 @@ export function viewSettings() {
       fine() ? h('p', { class: 'hint', text: 'Keys: Space play or pause, Left and Right skip 5 seconds, N next, P previous.' }) : null);
     const offline = h('div', { class: 'setting' }, h('h3', { text: 'No internet needed to listen' }),
       h('p', { class: 'hint', text: 'Songs saved on this device play with no internet, even in airplane mode. You need internet only to open the app link the first time.' }));
-    box.replaceChildren(themes, layout, offline, install, storage, about);
+    box.replaceChildren(themes, layout, onHome, offline, install, storage, about);
     fillStorage();
   }
   fill();

@@ -45,10 +45,11 @@ export async function loadAll() {
 
 /**
  * Older versions also kept the address and key of a friend's shared library, a copy of its song list, the address used
- * for playlist links, and a "not found" list on playlists. Those features are gone, so their leftovers are removed once.
+ * for playlist links, a "not found" list on playlists, and the links of the removed "Play a link" screen. Those features
+ * are gone, so their leftovers are removed once.
  * Songs that were saved on this device from a shared library stay: they are ordinary songs now.
  */
-const OLD_SETTINGS = ['libUrl', 'libKey', 'appUrl'];
+const OLD_SETTINGS = ['libUrl', 'libKey', 'appUrl', 'onlineLinks'];
 function forgetOldFeatures(saved) {
   for (const k of OLD_SETTINGS) delete state.settings[k];
   if (OLD_SETTINGS.some((k) => saved && k in saved)) {

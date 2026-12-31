@@ -28,18 +28,14 @@ export function statsBlock() {
 
   // ----- the top 5 -----
   const list = h('div', { class: 'top5-box' });
-  const el = h(
-    'div',
-    { class: 'listen' },
-    stat,
-    h(
-      'section',
-      { 'aria-labelledby': 'top5-title' },
-      h('div', { class: 'sec-h' }, h('h2', { id: 'top5-title', text: 'Your Most Played Songs' })),
-      list,
-      h('p', { class: 'hint top5-foot', text: 'Ranked by the time you listened, not by how many times you played a song. Only songs played in this app count. Spotify and YouTube links do not.' })
-    )
+  const top5 = h(
+    'section',
+    { 'aria-labelledby': 'top5-title' },
+    h('div', { class: 'sec-h' }, h('h2', { id: 'top5-title', text: 'Your Most Played Songs' })),
+    list,
+    h('p', { class: 'hint top5-foot', text: 'Ranked by the time you listened, not by how many times you played a song. Only songs played in this app count.' })
   );
+  const el = h('div', { class: 'listen' }, stat, top5);
 
   let shown = null; // the songs on screen, in order, joined with "|" (null: nothing built yet)
 
@@ -87,6 +83,11 @@ export function statsBlock() {
 
   return {
     el,
+    /** "Most played songs" can be switched off in Settings. The total time above it stays. */
+    showTop(on) {
+      if (on) el.append(top5);
+      else top5.remove();
+    },
     /** Paints everything again (when the block is put on the screen, or the songs changed). */
     repaint() {
       paintStat();

@@ -8,6 +8,7 @@ import { recentIds, likedIds } from './likes.js';
 import { fmtBytes, norm, debounce } from './util.js';
 import { songRow, emptyState, plural, playlistSub, newPlaylistFlow, playlistRows, iosNote, fine, moreButton, STEP } from './views.js';
 import { isPerformance } from './layout.js';
+import { isShown } from './sections.js';
 import { quickActions, queueBlock } from './deck.js';
 import { pickFiles } from './flows.js';
 import { statsBlock } from './views-stats.js';
@@ -89,8 +90,7 @@ export function viewHome() {
           emptyState(
             'Add your first songs',
             'This app has no music inside. Add songs from this device. Songs saved on this device play with no internet.',
-            h('button', { type: 'button', class: 'btn fill', onclick: () => pickFiles(false) }, icon('plus', 18), 'Add songs'),
-            h('a', { class: 'btn', href: '#/online' }, icon('link', 18), 'Play a link')
+            h('button', { type: 'button', class: 'btn fill', onclick: () => pickFiles(false) }, icon('plus', 18), 'Add songs')
           ),
         ].filter(Boolean)
       );
@@ -101,11 +101,13 @@ export function viewHome() {
     if (isPerformance()) {
       // The party deck: big quick actions first, then what plays next (the queue sits in a side panel instead on a wide PC screen).
       quick = quickActions();
-      upNext = queueBlock('home-queue');
-      parts.push(quick.el, upNext.el);
+      parts.push(quick.el);
+      if (isShown('upnext')) {
+        upNext = queueBlock('home-queue', { folds: true });
+        parts.push(upNext.el);
+      }
     }
-    parts.push(h('div', { class: 'tiles' }, onlineTile()));
-    if (have.length) {
+    if (have.length && isShown('picks')) {
       const recent = recentIds().filter((id) => state.tracks.has(id));
       const rest = have
         .slice()
@@ -115,6 +117,7 @@ export function viewHome() {
       parts.push(secHead('Quick picks', 'See all', '#/songs'), pager([...recent, ...rest].slice(0, 18)));
     }
     if (have.length) {
+      stats.showTop(isShown('most'));
       parts.push(stats.el);
       withStats = true;
     }
@@ -157,8 +160,6 @@ function tile({ href, onclick, ic, cls = '', title, sub }) {
   return href ? h('a', { class: 'tile ' + cls, href }, kids) : h('button', { type: 'button', class: 'tile ' + cls, onclick }, kids);
 }
 
-const onlineTile = () => tile({ href: '#/online', ic: 'link', cls: 'online', title: 'Play a link', sub: 'Spotify or YouTube. Needs internet.' });
-
 export function viewLibrary() {
   const box = h('div');
   function fill() {
@@ -171,8 +172,7 @@ export function viewLibrary() {
       h('div', { class: 'tiles' },
         tile({ href: '#/recent', ic: 'history', cls: 'recent', title: 'Recently played', sub: plural(nRecent, 'song') }),
         tile({ href: '#/liked', ic: 'heart', cls: 'liked', title: 'Liked songs', sub: plural(nLiked, 'song') }),
-        tile({ href: '#/songs', ic: 'saved', cls: 'offline', title: 'Offline songs', sub: n ? `${plural(n, 'song')} on this device, ${fmtBytes(bytes)}. No internet needed.` : 'Nothing saved yet. Saved songs play with no internet.' }),
-        onlineTile()),
+        tile({ href: '#/songs', ic: 'saved', cls: 'offline', title: 'Offline songs', sub: n ? `${plural(n, 'song')} on this device, ${fmtBytes(bytes)}. No internet needed.` : 'Nothing saved yet. Saved songs play with no internet.' })),
       secHead('Playlists', state.playlists.length ? 'See all' : '', '#/playlists'),
       h('div', { class: 'tiles' }, tile({ onclick: newPlaylistFlow, ic: 'plus', cls: 'flat', title: 'New playlist', sub: 'Start an empty playlist' })),
       ...playlistRows()
@@ -190,7 +190,6 @@ export function viewLibrary() {
           { label: 'Add songs from this device', icon: 'plus', run: () => pickFiles(false) },
           fine() ? { label: 'Add a folder', icon: 'folder', run: () => pickFiles(true) } : null,
           { label: 'New playlist', icon: 'list', run: newPlaylistFlow },
-          { label: 'Play a Spotify or YouTube link', icon: 'link', run: () => (location.hash = '#/online') },
         ]),
     },
     icon('plus', 26)

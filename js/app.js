@@ -9,12 +9,11 @@ import { Pulse } from './pulse.js';
 import { fmtTime, fmtBytes, plural } from './util.js';
 import * as V from './views.js';
 import * as H from './views-home.js';
-import * as O from './online.js';
 import { loadLists, isLiked, toggleLike } from './likes.js';
 import { loadStats, startTracking } from './stats.js';
 import { addFilesFlow, pickPlaylist } from './flows.js';
 import { initInstall, fromFile } from './install.js';
-import { initTheme } from './theme.js';
+import { initTheme, paintBrowserBar } from './theme.js';
 import { initLayout, onLayout, isPerformance } from './layout.js';
 import { queueBlock } from './deck.js';
 import { selbar, selact, selectBtn, watchView } from './select.js';
@@ -228,7 +227,6 @@ const ROUTES = [
   [/^#\/songs$/, () => V.viewSongs(), 'library'],
   [/^#\/playlists$/, () => V.viewPlaylists(), 'library'],
   [/^#\/playlist\/([^/]+)$/, (m) => V.viewPlaylist(decodeURIComponent(m[1])), 'library'],
-  [/^#\/online$/, () => O.viewOnline(), 'library'],
   [/^#\/settings$/, () => V.viewSettings(), 'settings'],
 ];
 
@@ -387,9 +385,19 @@ async function boot() {
   paintQueue();
   paintTime();
   updateMeter();
-  document.body.classList.add('ready');
-  setTimeout(() => document.getElementById('splash')?.remove(), 700);
+  hideSplash();
   registerSW();
+}
+
+// The start screen stays until the short pulse of its logo is over (there is none with "reduce motion"), then it fades into Home.
+function hideSplash() {
+  const splash = document.getElementById('splash');
+  const pulse = splash?.querySelector('.splash-logo')?.getAnimations?.().map((a) => a.finished) || [];
+  Promise.race([Promise.allSettled(pulse), new Promise((done) => setTimeout(done, 1000))]).then(() => {
+    document.body.classList.add('ready');
+    paintBrowserBar();
+    setTimeout(() => splash?.remove(), 400);
+  });
 }
 
 boot();

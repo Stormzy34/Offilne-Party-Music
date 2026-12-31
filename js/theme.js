@@ -72,13 +72,23 @@ function leaveBarColor(color) {
   } catch {}
 }
 
+/**
+ * The color of the browser bar (Chrome on Android, Safari on iPhone): the darkest color of the theme. While the start screen is still up, its own
+ * flat color (--sysbar), so the two are one surface.
+ */
+export function paintBrowserBar() {
+  const css = getComputedStyle(document.documentElement);
+  const starting = document.getElementById('splash') && !document.body?.classList.contains('ready');
+  const color = css.getPropertyValue(starting ? '--sysbar' : '--ink').trim();
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && color) meta.setAttribute('content', color);
+}
+
 /** The theme is on the page: let everything that does not follow CSS by itself know. */
 function applied() {
   const css = getComputedStyle(document.documentElement);
   const v = (name) => css.getPropertyValue(name).trim();
-  // the color of the browser bar (Chrome on Android, Safari on iPhone)
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta && v('--ink')) meta.setAttribute('content', v('--ink'));
+  paintBrowserBar();
   // the color of the bar under the app on the phone: the manifest, through the service worker
   leaveBarColor(v('--sysbar') || v('--ink'));
   waveColors.a = rgbOf(v('--ring-a'), waveColors.a);

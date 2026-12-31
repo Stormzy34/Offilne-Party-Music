@@ -1,5 +1,5 @@
 // A volume control: speaker (mute), "-" and "+" buttons, a slider and the number.
-// It works with anything that can read and set a volume from 0 to 1: the app's own player, or the YouTube player.
+// It works with anything that can read and set a volume from 0 to 1: the app uses it for its own player.
 
 import { h, icon } from './ui.js';
 

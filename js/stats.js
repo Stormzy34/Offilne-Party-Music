@@ -4,9 +4,7 @@
 // The player is watched through its <audio> element:
 //   - the song counts only while the sound runs: a paused song, a song that is still loading and an app that is
 //     just open add nothing;
-//   - a jump ahead or back in the song adds nothing (see counted() in stats-core.js);
-//   - Spotify and YouTube links ("Play a link") play inside Spotify's and YouTube's own players. The app cannot
-//     see them, so they are not counted.
+//   - a jump ahead or back in the song adds nothing (see counted() in stats-core.js).
 
 import * as db from './db.js';
 import { emit, info } from './store.js';

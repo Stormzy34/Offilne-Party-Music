@@ -66,11 +66,46 @@ function queueRow(i) {
   );
 }
 
-/** "Up next": the song that plays now, then the songs that come after it. Click a song to jump to it. paint() draws it again from the player's queue. */
-export function queueBlock(cls = '') {
+// The "Up next" card on Home can be folded to its heading. The choice is kept on this device (this browser's own storage).
+const FOLD_KEY = 'opm.upnext';
+function keptOpen() {
+  try {
+    return localStorage.getItem(FOLD_KEY) !== 'closed';
+  } catch {
+    return true; // storage blocked: open, and the choice is used for this visit only
+  }
+}
+function keepOpen(open) {
+  try {
+    localStorage.setItem(FOLD_KEY, open ? 'open' : 'closed');
+  } catch {}
+}
+
+/**
+ * "Up next": the song that plays now, then the songs that come after it. Click a song to jump to it. paint() draws it again from the player's queue.
+ * With folds, the whole heading row is a button that opens and closes the list.
+ */
+export function queueBlock(cls = '', { folds = false } = {}) {
   const body = h('div', { class: 'uq-body' });
-  const el = h('section', { class: 'uq ' + cls, 'aria-label': 'Up next' }, h('h2', { class: 'uq-h', text: 'Up next' }), body);
+  const head = h('h2', { class: 'uq-h' });
+  const el = h('section', { class: 'uq ' + cls, 'aria-label': 'Up next' }, head, body);
   let drawn = null;
+  if (folds) {
+    body.id = 'uq-home-body';
+    const button = h('button', { type: 'button', class: 'uq-fold', 'aria-controls': body.id }, h('span', { text: 'Up next' }), icon('chevdown', 20));
+    const show = (open) => {
+      button.setAttribute('aria-expanded', String(open));
+      body.hidden = !open;
+      el.classList.toggle('shut', !open);
+    };
+    button.addEventListener('click', () => {
+      const open = body.hidden;
+      show(open);
+      keepOpen(open);
+    });
+    show(keptOpen());
+    head.append(button);
+  } else head.textContent = 'Up next';
 
   function paint() {
     const n = P.queue.length;
