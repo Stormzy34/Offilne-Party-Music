@@ -100,8 +100,10 @@ export function viewHome() {
     const parts = [iosNote()];
     if (isPerformance()) {
       // The party deck: big quick actions first, then what plays next (the queue sits in a side panel instead on a wide PC screen).
-      quick = quickActions();
-      parts.push(quick.el);
+      if (isShown('quick')) {
+        quick = quickActions();
+        parts.push(quick.el);
+      }
       if (isShown('upnext')) {
         upNext = queueBlock('home-queue', { folds: true });
         parts.push(upNext.el);
@@ -137,7 +139,7 @@ export function viewHome() {
   const base = refresher(fill, body, redo);
   return {
     title: 'Home',
-    actions: [gearLink()],
+    actions: [addButton(), gearLink()],
     body: h('div', null, tools, body),
     selectable: true,
     refresh: (w) => {
@@ -160,6 +162,24 @@ function tile({ href, onclick, ic, cls = '', title, sub }) {
   return href ? h('a', { class: 'tile ' + cls, href }, kids) : h('button', { type: 'button', class: 'tile ' + cls, onclick }, kids);
 }
 
+/** The "+" at the top of Home and Library: add songs (on a PC also a folder) or start a playlist. */
+const addButton = () =>
+  h(
+    'button',
+    {
+      type: 'button',
+      class: 'ib',
+      'aria-label': 'Add to your library',
+      onclick: () =>
+        menu('Add to your library', '', [
+          { label: 'Add songs from this device', icon: 'plus', run: () => pickFiles(false) },
+          fine() ? { label: 'Add a folder', icon: 'folder', run: () => pickFiles(true) } : null,
+          { label: 'New playlist', icon: 'list', run: newPlaylistFlow },
+        ]),
+    },
+    icon('plus', 26)
+  );
+
 export function viewLibrary() {
   const box = h('div');
   function fill() {
@@ -179,22 +199,7 @@ export function viewLibrary() {
     );
   }
   fill();
-  const plus = h(
-    'button',
-    {
-      type: 'button',
-      class: 'ib',
-      'aria-label': 'Add to your library',
-      onclick: () =>
-        menu('Add to your library', '', [
-          { label: 'Add songs from this device', icon: 'plus', run: () => pickFiles(false) },
-          fine() ? { label: 'Add a folder', icon: 'folder', run: () => pickFiles(true) } : null,
-          { label: 'New playlist', icon: 'list', run: newPlaylistFlow },
-        ]),
-    },
-    icon('plus', 26)
-  );
-  return { title: 'Library', actions: [plus, gearLink()], body: box, refresh: (w) => ['songs', 'playlists', 'likes', 'recent', 'all'].some((x) => w.has(x)) && fill() };
+  return { title: 'Library', actions: [addButton(), gearLink()], body: box, refresh: (w) => ['songs', 'playlists', 'likes', 'recent', 'all'].some((x) => w.has(x)) && fill() };
 }
 
 // ---------- Recently played and Liked songs ----------

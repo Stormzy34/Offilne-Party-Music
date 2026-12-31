@@ -2,7 +2,7 @@
 // It only keeps the app itself (pages, styles, scripts, fonts, icons) so the app opens with no internet.
 // Songs are not stored here; they live in the app's own database (IndexedDB).
 // __BUILD__ is replaced when the zip is made with a fingerprint of the app files, so updates arrive by themselves.
-const BUILD = '06225239b40e';
+const BUILD = '1f73fff1435f';
 const CACHE = 'opm-app-' + BUILD;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

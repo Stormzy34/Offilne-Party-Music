@@ -1,12 +1,13 @@
 // Which parts Home shows (Settings > Show on Home). All are on until you switch one off. The choice is kept on this device
 // (this browser's own storage), like the color theme and the layout.
 
-const KEY = 'opm.home.off'; // the parts that are switched off, for example "picks,upnext"
+const KEY = 'opm.home.off'; // the parts that are switched off, for example "picks,quick"
 
 export const SECTIONS = [
   { id: 'picks', name: 'Quick picks' },
   { id: 'most', name: 'Most played songs' },
   { id: 'upnext', name: 'Up next', note: 'Performance layout only' },
+  { id: 'quick', name: 'Quick actions', note: 'Performance layout only' },
 ];
 
 let off = null;

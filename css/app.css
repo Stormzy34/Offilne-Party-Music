@@ -198,7 +198,9 @@ body.ready #splash { opacity: 0; pointer-events: none; }
 
 /* ---------- layout: phone first (tab bar at the bottom), desktop gets a side rail ---------- */
 #app { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "main" "player" "rail"; }
-.main { grid-area: main; overflow-y: auto; padding: calc(var(--safe-t) + 14px) 16px 28px; }
+/* (position: relative keeps the hidden inputs of switches and pickers (.sr) inside the scrolling page. Without it a long page, like Settings,
+   made the whole app scroll, and the player and tab bar moved with it.) */
+.main { grid-area: main; position: relative; overflow-y: auto; padding: calc(var(--safe-t) + 14px) 16px 28px; }
 .main > header, #view { max-width: 860px; margin-inline: auto; }
 .player { grid-area: player; }
 .rail { grid-area: rail; display: flex; flex-direction: column; background: var(--bar); border-top: 1px solid var(--bar-edge); box-shadow: var(--shadow-up); padding-bottom: var(--safe-b); backdrop-filter: var(--bar-blur); -webkit-backdrop-filter: var(--bar-blur); }
@@ -296,7 +298,7 @@ textarea.field { min-height: 120px; resize: vertical; }
 /* "Show on Home": a smaller group with small, quiet switches (the layout switch above it stays the big one) */
 .home-sections { gap: 0; }
 .mini-h { margin: 0 0 4px; font: 700 14px/1.3 var(--display); color: var(--text2); }
-.mini-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; cursor: pointer; }
+.mini-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding-block: 4px; cursor: pointer; } /* the padding only shows on rows with a note: it keeps two of them apart */
 .mini-name { display: grid; font-size: 14px; color: var(--text); }
 .mini-note { font-size: 12px; color: var(--text3); }
 .mini-sw { flex: none; position: relative; width: 34px; height: 18px; border-radius: var(--r-pill); background: rgba(var(--lift-rgb), .07); border: 1px solid var(--line); transition: background .15s ease; }
